@@ -1,0 +1,100 @@
+// The pictures in the README, as static HTML pages: every character in every
+// style, and a day of one project as seen by the man and the woman in the
+// Line style. Usage:
+//
+//   node examples/sheets.mjs <out-dir>
+//
+// writes characters.html, day-man.html and day-woman.html; the PNGs in this
+// folder are screenshots of their <main> at twice the pixel density.
+
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { apply, checkMapping, neutral, renderer, renderToString, STYLES } from "../src/index.js";
+
+const out = process.argv[2];
+if (!out) {
+  console.error("usage: node examples/sheets.mjs <out-dir>");
+  process.exit(1);
+}
+mkdirSync(out, { recursive: true });
+
+const page = (width, body) => `<!doctype html><meta charset="utf-8">
+<style>
+body { margin: 0; background: #ffffff; }
+main { display: grid; grid-template-columns: repeat(var(--cols), ${width}px); gap: 6px; padding: 8px; width: max-content; font: 12px system-ui, sans-serif; color: #1f2328; }
+figure { margin: 0; position: relative; text-align: center; }
+figure svg { display: block; width: ${width}px; height: ${Math.round((width * 140) / 120)}px; background: #f6f8fa; }
+figcaption { padding: 4px 0 2px; }
+.metrics { position: absolute; left: 7px; top: 6px; text-align: left; font-size: 11px; line-height: 14px; color: #57606a; text-shadow: 0 0 2px #f6f8fa, 0 0 2px #f6f8fa, 0 0 3px #f6f8fa; }
+.metrics b { font-weight: 600; color: #1f2328; }
+</style>
+${body}`;
+
+const figure = (svg, caption, overlay = "") => `<figure>${svg}${overlay}<figcaption>${caption}</figcaption></figure>`;
+
+// ---- Every character in every style ---------------------------------------
+
+const CHARACTERS = [
+  ["man", { gender: "male", age: "adult", seed: 5 }],
+  ["woman", { gender: "female", age: "adult", seed: 2 }],
+  ["boy", { gender: "male", age: "child", seed: 4 }],
+  ["girl", { gender: "female", age: "child", seed: 3 }],
+];
+const calm = { ...neutral(), mouth_curve: 0.66 };
+
+const cells = [];
+for (const style of STYLES.filter((s) => s !== "sprite")) {
+  const variants = renderer(style).variants;
+  // Adults in the first row, children in the second, three variants across.
+  for (const pair of [CHARACTERS.slice(0, 2), CHARACTERS.slice(2)]) {
+    for (const variant of variants) {
+      for (const [name, look] of pair) cells.push(figure(renderToString(renderer(style, variant), calm, look), `${name} · ${style} ${variant}`));
+    }
+  }
+}
+// The sprite characters are drawn frames of their own, one per variant.
+for (const variant of renderer("sprite").variants) cells.push(figure(renderToString(renderer("sprite", variant), calm, {}), `${variant} · sprite`));
+writeFileSync(join(out, "characters.html"), page(150, `<main style="--cols: 6">${cells.join("")}</main>`));
+
+// ---- A day of one project -------------------------------------------------
+
+/** The rules of the example: the same as in the README. */
+export const MAPPING = {
+  mood: { metric: "quality_index", domain: [40, 90] },
+  tiredness: { metric: "open_tasks", domain: [0, 60], curve: "sqrt" },
+  anger: { metric: "failed_runs", domain: [0, 20], curve: "log" },
+  alarm: { metric: "error_rate", domain: [0, 5] },
+  neglect: { metric: "hours_on_shift", domain: [0, 16] },
+  hair_messy: { metric: "queue", domain: [0, 200] },
+  acne: { metric: "open_bugs", domain: [0, 30] },
+  glasses: { metric: "alerts", values: { ok: null, warn: "light", critical: "dark" } },
+};
+
+const UNITS = { error_rate: "%", hours_on_shift: " h" };
+
+// Each state: its time, all metrics, and the ones that make it what it is.
+const DAY = [
+  ["9:00 AM", { quality_index: 88, open_tasks: 4, failed_runs: 0, alerts: "ok", open_bugs: 0, queue: 6, hours_on_shift: 0, error_rate: 0.1 }, ["quality_index", "open_tasks", "queue"]],
+  ["10:30 AM", { quality_index: 80, open_tasks: 14, failed_runs: 1, alerts: "ok", open_bugs: 2, queue: 80, hours_on_shift: 1.5, error_rate: 0.3 }, ["queue", "open_tasks"]],
+  ["12:00 PM", { quality_index: 93, open_tasks: 10, failed_runs: 0, alerts: "ok", open_bugs: 1, queue: 15, hours_on_shift: 3, error_rate: 0.1 }, ["quality_index", "failed_runs"]],
+  ["1:30 PM", { quality_index: 62, open_tasks: 18, failed_runs: 9, alerts: "ok", open_bugs: 4, queue: 60, hours_on_shift: 4.5, error_rate: 0.8 }, ["failed_runs", "quality_index"]],
+  ["3:00 PM", { quality_index: 45, open_tasks: 24, failed_runs: 12, alerts: "critical", open_bugs: 8, queue: 190, hours_on_shift: 6, error_rate: 4.5 }, ["alerts", "error_rate", "queue"]],
+  ["4:30 PM", { quality_index: 64, open_tasks: 28, failed_runs: 3, alerts: "warn", open_bugs: 12, queue: 90, hours_on_shift: 7.5, error_rate: 0.9 }, ["alerts", "error_rate", "open_bugs"]],
+  ["6:00 PM", { quality_index: 74, open_tasks: 40, failed_runs: 1, alerts: "ok", open_bugs: 18, queue: 30, hours_on_shift: 9, error_rate: 0.3 }, ["open_tasks", "open_bugs"]],
+  ["9:30 PM", { quality_index: 66, open_tasks: 50, failed_runs: 2, alerts: "ok", open_bugs: 20, queue: 25, hours_on_shift: 12.5, error_rate: 0.3 }, ["open_tasks", "hours_on_shift", "quality_index"]],
+  ["2:00 AM", { quality_index: 52, open_tasks: 60, failed_runs: 5, alerts: "warn", open_bugs: 24, queue: 150, hours_on_shift: 17, error_rate: 1.6 }, ["hours_on_shift", "open_tasks", "queue", "alerts"]],
+];
+
+const line = renderer("line", "clean");
+for (const [name, look, beardless] of [["man", CHARACTERS[0][1], false], ["woman", CHARACTERS[1][1], true]]) {
+  const figures = DAY.map(([time, metrics, shown]) => {
+    const params = { ...neutral(), ...apply(checkMapping(MAPPING), metrics) };
+    // hours_on_shift grows hair and beard: a woman's face does not show it.
+    const labels = shown
+      .filter((code) => !(beardless && code === "hours_on_shift"))
+      .map((code) => `<div>${code} <b>${metrics[code]}${UNITS[code] ?? ""}</b></div>`)
+      .join("");
+    return figure(renderToString(line, params, look, { title: `${name} at ${time}` }), time, `<div class="metrics">${labels}</div>`);
+  });
+  writeFileSync(join(out, `day-${name}.html`), page(280, `<main style="--cols: 3">${figures.join("")}</main>`));
+}

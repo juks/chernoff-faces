@@ -4,8 +4,9 @@
 // renderer's.
 
 import { FEATURE_PARAMS } from "./geometry.js";
-import { apply, checkMapping, metricIndex, smooth, sources } from "./mapping.js";
+import { apply, checkMapping, drivers, metricIndex, smooth } from "./mapping.js";
 import { appearance, normalize } from "./params.js";
+import { renderer as byName } from "./renderers.js";
 import { escapeXml } from "./svg.js";
 import { easings, transition } from "./transition.js";
 
@@ -22,17 +23,19 @@ export function renderToString(renderer, params, look = {}, { title } = {}) {
 export class Face {
   /**
    * @param {object} o
-   * @param {object} o.renderer  a renderer (vectorRenderer, pixelRenderer, spriteRenderer)
-   * @param {object} [o.mapping] metric → parameter rules (mapping.js)
+   * @param {string} [o.style]   "line" (default), "color", "sketch", "pixel" or "sprite"
+   * @param {string} [o.variant] one of the style's variants; the first by default
+   * @param {object} [o.renderer] a renderer object instead of style and variant (your own one)
+   * @param {object} [o.mapping] what each metric moves: expressions or parameters (mapping.js)
    * @param {object} [o.look]    { gender, age, seed }
    * @param {object} [o.params]  starting parameters
    * @param {boolean} [o.tooltips] hints over the features, off by default
    * @param {number} [o.transitionMs] how long a change of state takes
    * @param {string} [o.label]   accessible name of the face
    */
-  constructor({ renderer, mapping = {}, look = {}, params = {}, tooltips = false, transitionMs = 900, label = "Chernoff face" }) {
-    if (!renderer?.render) throw new Error("a renderer is required");
-    this.renderer = renderer;
+  constructor({ style = "line", variant, renderer, mapping = {}, look = {}, params = {}, tooltips = false, transitionMs = 900, label = "Chernoff face" }) {
+    if (renderer && !renderer.render) throw new Error("a renderer needs a render() method");
+    this.renderer = renderer ?? byName(style, variant);
     this.mapping = checkMapping(mapping);
     this.look = appearance(look);
     this.params = normalize(params);
@@ -65,10 +68,13 @@ export class Face {
     return this;
   }
 
-  /** New metrics: the face moves to the state they mean. */
+  /**
+   * New metrics: the face moves to the state they mean. A state may carry
+   * only some metrics; the others keep their last values.
+   */
   update(metrics) {
     for (const [code, m] of metricIndex(metrics)) this.metrics.set(code, m);
-    const next = normalize({ ...this.target, ...smooth(this.mapping, this.target, apply(this.mapping, metrics)) });
+    const next = normalize({ ...this.target, ...smooth(this.mapping, this.target, apply(this.mapping, this.metrics)) });
     this.set(next);
   }
 
@@ -101,16 +107,18 @@ export class Face {
     this.el = null;
   }
 
-  /** Which metrics drive a feature, with their values: what a tooltip says. */
+  /**
+   * Which metrics drive a feature, with their values: what a tooltip says.
+   * One entry per rule: `key` is what the rule moves (an expression or a
+   * parameter), `code` its metric.
+   */
   explain(feature) {
-    const out = [];
-    for (const param of FEATURE_PARAMS[feature] ?? []) {
-      for (const code of sources(this.mapping, param)) {
-        const m = this.metrics.get(code);
-        out.push({ param, code, label: m?.label ?? code, value: m?.value, unit: m?.unit, level: m?.level });
-      }
-    }
-    return out;
+    const keys = new Set((FEATURE_PARAMS[feature] ?? []).flatMap((param) => drivers(this.mapping, param)));
+    return [...keys].map((key) => {
+      const code = this.mapping[key].metric;
+      const m = this.metrics.get(code);
+      return { key, code, label: m?.label ?? code, value: m?.value, unit: m?.unit, level: m?.level };
+    });
   }
 
   #still() {
@@ -191,7 +199,7 @@ export class Face {
     const lines = this.explain(feature).map((e) => {
       const value = e.value === undefined ? "—" : `${e.value}${e.unit ? ` ${e.unit}` : ""}`;
       const level = e.level ? ` · ${e.level}` : "";
-      return `<div><b>${escapeXml(e.label)}</b>: ${escapeXml(value)}${escapeXml(level)} → ${escapeXml(e.param)}</div>`;
+      return `<div><b>${escapeXml(e.label)}</b>: ${escapeXml(value)}${escapeXml(level)} → ${escapeXml(e.key)}</div>`;
     });
     this.tip.innerHTML = `<div>${escapeXml(feature)}</div>${lines.join("")}`;
     const host = this.el.getBoundingClientRect();

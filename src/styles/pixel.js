@@ -7,20 +7,35 @@ import { gridToSvg, rasterize } from "./raster.js";
 
 const PIXEL = {
   // 1-bit: ink on paper, 24 cells across.
-  mono: { cols: 24, low: true, colors: { paper: "#f4f1e8", ink: "#1b1b1b", skin: "#f4f1e8", hair: "#1b1b1b", iris: "#1b1b1b", lips: "#1b1b1b", inside: "#1b1b1b", glass: "#1b1b1b", soft: "#1b1b1b", blush: null, acne: "#1b1b1b" } },
+  mono: { cols: 24, low: true, colors: { paper: "#f4f1e8", ink: "#1b1b1b", skin: "#f4f1e8", hair: "#1b1b1b", iris: "#1b1b1b", lips: "#1b1b1b", inside: "#1b1b1b", glass: "#1b1b1b", soft: "#1b1b1b", blush: null, acne: "#1b1b1b", cloth: "#f4f1e8", hairEdge: "#1b1b1b" } },
   // Four greens of an old handheld, 30 cells.
-  handheld: { cols: 30, low: true, colors: { paper: "#c4cfa1", ink: "#1f2b1a", skin: "#8b9c6a", hair: "#1f2b1a", iris: "#1f2b1a", lips: "#1f2b1a", inside: "#1f2b1a", glass: "#1f2b1a", soft: "#4d5c3a", blush: "#4d5c3a", acne: "#4d5c3a" } },
+  handheld: { cols: 30, low: true, colors: { paper: "#c4cfa1", ink: "#1f2b1a", skin: "#8b9c6a", hair: "#1f2b1a", iris: "#1f2b1a", lips: "#1f2b1a", inside: "#1f2b1a", glass: "#1f2b1a", soft: "#4d5c3a", blush: "#4d5c3a", acne: "#4d5c3a", cloth: "#4d5c3a", hairEdge: "#1f2b1a" } },
   // Eight colours, 36 cells.
-  arcade: { cols: 36, colors: { paper: null, ink: "#2d1b2e", skin: "#f0b58a", hair: "#7a3e2e", iris: "#3b7dd8", lips: "#c4423f", inside: "#5a1f2a", glass: "#2d1b2e", soft: "#b7805c", blush: "#e8796a", acne: "#c4423f" } },
+  arcade: { cols: 36, colors: { paper: null, ink: "#2d1b2e", skin: "#f0b58a", hair: "#7a3e2e", iris: "#3b7dd8", lips: "#c4423f", inside: "#5a1f2a", glass: "#2d1b2e", soft: "#b7805c", blush: "#e8796a", acne: "#c4423f", cloth: "#3b6e8f", hairEdge: "#56291f" } },
 };
 
-function paintFor(c) {
+function paintFor(c, low) {
   return (s) => {
     switch (s.role) {
+      case "cloth":
+        return { fill: c.cloth, stroke: c.ink };
+      case "beard_mass":
+        // A grid has no room for single hairs: the beard is its mass; light
+        // stubble shows only where there is a colour for it.
+        if ((s.weight ?? 1) >= 0.3) return { fill: c.hair, stroke: c.ink };
+        return low ? null : { fill: c.soft };
+      case "beard_hair":
+      case "strand":
+        return null;
+      case "hair_stray":
+        return (s.alpha ?? 1) > 0.5 ? { stroke: c.hair } : null;
+      case "lip_fill":
+        return low ? null : { fill: c.lips };
       case "skin":
         return { fill: c.skin, stroke: c.ink };
       case "hair":
-        return { fill: c.hair, stroke: c.ink };
+        // Edged with a darker tone of the hair, not with the ink.
+        return { fill: c.hair, stroke: c.hairEdge };
       case "eye_white":
         return { fill: c.paper ?? "#ffffff" };
       case "iris":
@@ -65,8 +80,8 @@ export function pixelRenderer(variant) {
       const all = shapes(params, look);
       // On a coarse grid the fine lines (lower lids, folds, creases, bags) only
       // smear the eyes; the low variants leave them out.
-      const list = v.low ? all.filter((s) => s.role !== "bag" && !(s.role === "ink_soft" && s.feature !== "face")) : all;
-      const raster = rasterize(list, VIEW, v.cols, paintFor(v.colors), name === "mono" ? 0.45 : 0.5);
+      const list = v.low ? all.filter((s) => s.role !== "bag" && !(s.role === "ink_soft" && !s.keep)) : all;
+      const raster = rasterize(list, VIEW, v.cols, paintFor(v.colors, v.low), name === "mono" ? 0.45 : 0.5);
       const bg = v.colors.paper ? `<rect width="${VIEW.width}" height="${VIEW.height}" fill="${v.colors.paper}" opacity="0"/>` : "";
       return { view: VIEW, defs: "", body: bg + gridToSvg(raster), regions: regions(all), crisp: true };
     },

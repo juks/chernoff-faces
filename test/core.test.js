@@ -5,6 +5,8 @@ import {
   apply,
   between,
   checkMapping,
+  EFFECTS,
+  Face,
   GLASSES,
   MappingError,
   MAX_ACNE,
@@ -87,6 +89,54 @@ test("bad rules are refused", () => {
   assert.throws(() => checkMapping({ fatigue: { metric: "" } }), MappingError);
   assert.throws(() => checkMapping({ fatigue: { metric: "m", domain: [3, 3] } }), MappingError);
   assert.throws(() => checkMapping({ fatigue: { metric: "m", curve: "cubic" } }), MappingError);
+});
+
+test("expressions move several features together and add up", () => {
+  const mapping = checkMapping({
+    mood: { metric: "quality", domain: [40, 90] },
+    anger: { metric: "failed", domain: [0, 20] },
+  });
+  const calm = apply(mapping, { quality: 65, failed: 0 });
+  for (const [name, value] of Object.entries(calm)) assert.ok(Math.abs(value - PARAMS[name].neutral) < 1e-9, name);
+  const glad = apply(mapping, { quality: 90, failed: 0 });
+  assert.ok(Math.abs(glad.mouth_curve - (PARAMS.mouth_curve.neutral + EFFECTS.mood.high.mouth_curve)) < 1e-9);
+  const sad = apply(mapping, { quality: 40, failed: 0 });
+  assert.ok(sad.mouth_curve < PARAMS.mouth_curve.neutral && sad.brow_slope > PARAMS.brow_slope.neutral);
+  const both = apply(mapping, { quality: 90, failed: 20 });
+  assert.ok(Math.abs(both.mouth_curve - (glad.mouth_curve + EFFECTS.anger.high.mouth_curve)) < 1e-9);
+  assert.ok(both.brow_knit > 0.8 && both.brow_slope < PARAMS.brow_slope.neutral);
+  // A rule for the parameter itself wins over the expressions.
+  const own = apply(checkMapping({ ...mapping, mouth_curve: { metric: "smile" } }), { quality: 90, failed: 20, smile: 0.1 });
+  assert.equal(own.mouth_curve, 0.1);
+});
+
+test("a domain written from high to low flips the scale", () => {
+  assert.equal(scale({ domain: [90, 40] }, 40), 1);
+  assert.equal(scale({ domain: [90, 40] }, 90), 0);
+  assert.equal(scale({ domain: [0, 10], range: [1, 0.5] }, 10), 0.5);
+});
+
+test("a mistyped name gets a hint", () => {
+  assert.throws(() => checkMapping({ mouth: { metric: "m" } }), /did you mean "mouth_curve"/);
+  assert.throws(() => checkMapping({ angre: { metric: "m" } }), /did you mean "anger"/);
+  assert.throws(() => checkMapping({ fatigue: { metric: "m", curve: "sqr" } }), /did you mean "sqrt"/);
+  assert.throws(() => renderer("lines"), /unknown style "lines"/);
+});
+
+test("a face takes its style by name and remembers metrics between states", () => {
+  const face = new Face({
+    style: "pixel",
+    variant: "arcade",
+    mapping: { mood: { metric: "quality", domain: [40, 90] }, anger: { metric: "failed", domain: [0, 20] } },
+  });
+  assert.equal(face.renderer.style, "pixel");
+  assert.equal(face.renderer.variant, "arcade");
+  assert.equal(new Face({}).renderer.style, "line");
+  face.update({ quality: 90 });
+  face.update({ failed: 20 });
+  const expected = PARAMS.mouth_curve.neutral + EFFECTS.mood.high.mouth_curve + EFFECTS.anger.high.mouth_curve;
+  assert.ok(Math.abs(face.target.mouth_curve - expected) < 1e-9);
+  assert.deepEqual(face.explain("mouth").map((e) => e.code).sort(), ["failed", "quality"]);
 });
 
 test("scale respects domain, curve, inversion and range", () => {

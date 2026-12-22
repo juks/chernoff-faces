@@ -19,6 +19,7 @@ export const PARAMS = Object.freeze({
   fatigue: { neutral: 0, doc: "tiredness: heavy lids and bags under the eyes" },
   flush: { neutral: 0, doc: "colour of the cheeks (styles with colour)" },
   hair: { neutral: 0.3, doc: "length of the hair (adult male only; others keep their own)" },
+  hair_messy: { neutral: 0, doc: "how tousled the hair is: 0 neat, 1 a mess of tufts and stray hairs (any face)" },
   beard: { neutral: 0, doc: "beard from stubble to full (adult male only)" },
 });
 

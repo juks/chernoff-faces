@@ -2,8 +2,16 @@
 
 ## 0.1.0 — unreleased
 
-- Core: normalized parameters, metric → parameter mapping, transitions with easing.
+- Core: normalized parameters, metric → face mapping, transitions with easing.
+- Settings are plain data: `new Face({ style, variant, mapping })`.
+- Expressions in the mapping: `mood`, `anger`, `alarm`, `tiredness`, `neglect`
+  move several features at once; they add up, a rule for the feature wins.
+- A domain written from high to low flips the scale; mistyped names get a hint.
+- A state may carry only some metrics; the face remembers the others.
+- Hair and beards drawn hair by hair; `hair_messy`: tufts on men and boys,
+  uncombed fluffy hair on women and girls; the hair edge is faint.
 - Styles: Line, Color, Sketch, Pixel and Sprite, three variants each.
 - Sources: fixed object, polling with ETag, server-sent events.
 - Optional tooltips over the features, keyboard reachable.
-- Example gallery of every style and variant.
+- Example gallery of every style and variant; README pictures from
+  `examples/sheets.mjs`.
