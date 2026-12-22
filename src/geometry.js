@@ -332,7 +332,11 @@ function inHead(L, pts, inset = 1.5) {
   });
 }
 
-/** Where the mouth is: corners, the curve's control point, how far it drops open. */
+/**
+ * Where the mouth is: corners, the curve's control point, how far it drops
+ * open. `laugh` is the shape of an open mouth: 1 a bowl under a smile, 0 the
+ * round mouth of fright; only corners well up make a laugh.
+ */
 function mouthGeometry(L, p) {
   const { cx, mouthY, mouthW } = L;
   const c = (p.mouth_curve - 0.5) * 2;
@@ -342,9 +346,10 @@ function mouthGeometry(L, p) {
   const ctrl = [cx, mouthY - lift * 0.9 + c * 1.5];
   const open = p.mouth_open > 0.04;
   const drop = open ? 2 + 13 * p.mouth_open : 0;
+  const laugh = smoothstep(0.35, 0.8, c);
   // The lowest point of the lips, closed or open.
   const bottom = 0.5 * (mouthY + lift) + 0.5 * ctrl[1] + drop;
-  return { c, lift, left, right, ctrl, open, drop, bottom };
+  return { c, lift, left, right, ctrl, open, drop, laugh, bottom };
 }
 
 // ---- Body -----------------------------------------------------------------
@@ -677,10 +682,26 @@ function nose(L) {
 function mouth(L, p, beardy) {
   const { cx } = L;
   const m = mouthGeometry(L, p);
-  const upper = quad(m.left, m.ctrl, m.right, 14);
+  let upper = quad(m.left, m.ctrl, m.right, 14);
   const out = [];
   if (m.open) {
-    const lower = quad(m.right, [cx, m.ctrl[1] + m.drop * 2], m.left, 14).slice(1, -1);
+    const bowl = quad(m.right, [cx, m.ctrl[1] + m.drop * 2], m.left, 14);
+    // The round mouth: narrower the wider it opens, the lips part both ways,
+    // the sides hang when the corners are down.
+    const half = L.mouthW * (1 - 0.42 * smoothstep(0.04, 0.45, p.mouth_open));
+    const midY = 0.5 * m.left[1] + 0.5 * m.ctrl[1] + 0.35 * m.drop;
+    const sag = Math.max(0, m.lift) * 0.5;
+    const round = (i, side) => {
+      const a = (Math.PI * i) / 14;
+      const k = Math.cos(a);
+      return [cx - side * half * k, midY - side * 0.65 * m.drop * Math.sin(a) + sag * k * k];
+    };
+    const blend = (pts, side) => pts.map(([x, y], i) => {
+      const [rx, ry] = round(i, side);
+      return [rx + (x - rx) * m.laugh, ry + (y - ry) * m.laugh];
+    });
+    const lower = blend(bowl, -1).slice(1, -1);
+    upper = blend(upper, 1);
     out.push({ feature: "mouth", role: "mouth_inside", kind: "fill", points: [...upper, ...lower], closed: true });
     out.push({ feature: "mouth", role: "lips", kind: "stroke", points: [...upper, ...lower, upper[0]], closed: false, width: 1.6 });
   } else {

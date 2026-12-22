@@ -114,7 +114,7 @@ for (const [name, look, beardless] of [["man", CHARACTERS[0][1], false], ["woman
 export const STATES = [
   ["face_width", "memory_used", "%", { domain: [0, 100] }, [0, 50, 100]],
   ["glasses", "alerts", "", { values: { ok: null, warn: "light", critical: "dark" } }, ["ok", "warn", "critical"]],
-  ["neglect", "hours_since_deploy", " h", { domain: [0, 72] }, [0, 36, 96]],
+  ["neglect", "hours_since_deploy", " h", { domain: [0, 72] }, [0, 36, 72]],
   ["hair_messy", "queue_length", "", { domain: [0, 200] }, [0, 100, 200]],
   ["alarm", "error_rate", "%", { domain: [0, 5] }, [0, 2.5, 5]],
   ["acne", "open_bugs", "", { domain: [0, 30] }, [0, 15, 30]],

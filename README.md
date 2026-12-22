@@ -126,7 +126,7 @@ How the ten were picked:
    this size. Spots and cheeks took their place: they are small, but plain in
    colour, and a measure by area undervalues them.
 
-The man at 96 hours without a release shows the heaviest beard: `neglect`
+The man at 72 hours without a release shows the heaviest beard: `neglect`
 at its top gives a full beard and long, messy hair. The woman's face shows
 only the messy hair. `hair` and `beard` alone change the
 man only, so they are not in the sheet.
@@ -201,7 +201,7 @@ empty domain, or glasses with more than five values.
 |---|---|---|
 | `mood` | sad (0.5 is calm) | glad |
 | `anger` | calm | a frown: brows down and drawn together, the mouth tight |
-| `alarm` | calm | shock: brows up, eyes and mouth open |
+| `alarm` | calm | fright: brows up, eyes wide, the mouth round and open; it also takes the smile of `mood` away |
 | `tiredness` | rested | heavy eyelids, bags under the eyes, corners of the mouth down |
 | `neglect` | groomed | hair and beard grown (adult male), hair messy |
 
@@ -224,7 +224,7 @@ in [`src/params.js`](src/params.js)).
 | `eye_size` | small | large |
 | `pupil_x`, `pupil_y` | looks left / up | looks right / down |
 | `mouth_curve` | corners down | corners up |
-| `mouth_open` | closed | open |
+| `mouth_open` | closed | open: a laugh when the corners are well up, a round mouth of fright otherwise |
 | `mouth_width` | narrow | wide |
 | `fatigue` | rested | heavy eyelids, bags |
 | `flush` | pale | red cheeks (colour styles) |
