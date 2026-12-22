@@ -1,0 +1,25 @@
+{
+  "name": "chernoff-faces",
+  "version": "0.1.0",
+  "description": "Chernoff faces as an SVG component: metrics in, a face out. Five drawing styles, smooth transitions, no dependencies.",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./adapters": "./src/adapters.js",
+    "./schema/state.schema.json": "./schema/state.schema.json"
+  },
+  "files": ["src", "schema", "README.md", "CHANGELOG.md", "LICENSE"],
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "keywords": ["chernoff", "faces", "visualization", "svg", "dashboard"],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/juks/chernoff-faces.git"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

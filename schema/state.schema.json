@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/juks/chernoff-faces/schema/state.schema.json",
+  "title": "Face state",
+  "description": "What a source sends to a face: metrics with their values, and optionally recent events. The face maps metrics to parameters by its own rules; the source knows nothing about faces.",
+  "type": "object",
+  "required": ["metrics"],
+  "properties": {
+    "at": {
+      "description": "When the state was taken, ISO 8601.",
+      "type": "string",
+      "format": "date-time"
+    },
+    "subject": {
+      "description": "Whose face this is, for a caption.",
+      "type": "string"
+    },
+    "metrics": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/metric" }
+    },
+    "events": {
+      "description": "Recent events, newest last; a face may react to them briefly.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/event" }
+    }
+  },
+  "$defs": {
+    "metric": {
+      "type": "object",
+      "required": ["code"],
+      "properties": {
+        "code": { "type": "string", "pattern": "^[a-z][a-z0-9_.]*$" },
+        "label": { "description": "Human name, for tooltips.", "type": "string" },
+        "value": { "description": "The number, or null when the source did not answer.", "type": ["number", "null"] },
+        "unit": { "type": "string" },
+        "level": {
+          "description": "A discrete reading of the metric; for glasses at most five distinct values.",
+          "type": "string"
+        },
+        "source": { "description": "Where the number comes from.", "type": "string" },
+        "at": { "type": "string", "format": "date-time" }
+      },
+      "additionalProperties": false
+    },
+    "event": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": {
+        "kind": { "type": "string" },
+        "valence": { "description": "-1 bad … 1 good.", "type": "number", "minimum": -1, "maximum": 1 },
+        "at": { "type": "string", "format": "date-time" },
+        "label": { "type": "string" }
+      },
+      "additionalProperties": false
+    }
+  }
+}
