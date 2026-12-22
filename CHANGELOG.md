@@ -17,4 +17,5 @@
   expression; an anti-flap damper pools frequent events, drops close
   repetitions of a subject, old and weak events.
 - Example gallery of every style and variant; README pictures from
-  `examples/sheets.mjs`.
+  `examples/sheets.mjs`, including ten metrics in three states each in Color
+  duotone, picked by an experiment over 23 candidates.
