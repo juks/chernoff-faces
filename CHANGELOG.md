@@ -6,6 +6,9 @@
 - Settings are plain data: `new Face({ style, variant, mapping })`.
 - Expressions in the mapping: `mood`, `anger`, `alarm`, `tiredness`, `neglect`
   move several features at once; they add up, a rule for the feature wins.
+- An open mouth is a laugh only when its corners are well up; otherwise it is
+  round. `alarm` turns the corners down and mutes the smile of `mood`: a high
+  error rate used to look like laughter.
 - A domain written from high to low flips the scale; mistyped names get a hint.
 - A state may carry only some metrics; the face remembers the others.
 - Hair and beards drawn hair by hair; `hair_messy`: tufts on men and boys,

@@ -13,6 +13,7 @@ import {
   neutral,
   normalize,
   PARAMS,
+  REACTION_EFFECTS,
   renderer,
   renderToString,
   scale,
@@ -108,6 +109,36 @@ test("expressions move several features together and add up", () => {
   // A rule for the parameter itself wins over the expressions.
   const own = apply(checkMapping({ ...mapping, mouth_curve: { metric: "smile" } }), { quality: 90, failed: 20, smile: 0.1 });
   assert.equal(own.mouth_curve, 0.1);
+});
+
+/** The open mouth of a face: its widest row, 0 at the top of the mouth … 1 at the bottom. */
+function widestRow(params, look = { gender: "male", age: "adult", seed: 5 }) {
+  const { points } = shapes({ ...neutral(), ...params }, look).find((s) => s.role === "mouth_inside");
+  const ys = points.map(([, y]) => y);
+  const left = points.reduce((a, b) => (b[0] < a[0] ? b : a));
+  return (left[1] - Math.min(...ys)) / (Math.max(...ys) - Math.min(...ys));
+}
+
+test("alarm never reads as a smile", () => {
+  const mapping = checkMapping({
+    mood: { metric: "quality", domain: [40, 90] },
+    alarm: { metric: "error_rate", domain: [0, 5] },
+  });
+  for (const quality of [40, 65, 90]) {
+    let last = Infinity;
+    for (let error_rate = 0; error_rate <= 5; error_rate += 0.25) {
+      const p = apply(mapping, { quality, error_rate });
+      assert.ok(p.mouth_curve <= last + 1e-9, `quality ${quality}: the corners rise at ${error_rate}`);
+      last = p.mouth_curve;
+      // Once the mouth is plainly open it is round, not a bowl under a smile.
+      if (p.mouth_open > 0.15) assert.ok(widestRow(p) > 0.3, `quality ${quality}: a laugh at ${error_rate}`);
+    }
+  }
+  assert.ok(widestRow({ mouth_curve: 0.95, mouth_open: 0.6 }) < 0.1, "a laugh is still a laugh");
+  // The hurt reaction opens the mouth too, even on a glad face.
+  const hurt = apply(mapping, { quality: 90, error_rate: 0 });
+  const e = REACTION_EFFECTS.hurt;
+  assert.ok(widestRow({ mouth_curve: hurt.mouth_curve + e.mouth_curve, mouth_open: e.mouth_open }) > 0.3);
 });
 
 test("a domain written from high to low flips the scale", () => {

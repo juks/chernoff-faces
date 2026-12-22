@@ -29,6 +29,8 @@ const curves = {
  * 1. `rest` is the value with no effect: 0 for one-sided expressions; `mood`
  * rests at 0.5 and goes from sad (`low`, at 0) to glad (`high`, at 1).
  * Expressions add up; a rule for the parameter itself wins over them.
+ * `mutes` names an expression whose glad half (`high`) fades as this one
+ * grows: a frightened face does not smile.
  */
 export const EFFECTS = Object.freeze({
   mood: {
@@ -44,8 +46,9 @@ export const EFFECTS = Object.freeze({
   },
   alarm: {
     rest: 0,
-    high: { brow_raise: 0.6, eye_open: 0.25, mouth_open: 0.6, brow_slope: 0.15 },
-    doc: "surprise to shock: brows up, eyes and mouth open",
+    high: { brow_raise: 0.6, eye_open: 0.25, mouth_open: 0.6, brow_slope: 0.3, mouth_curve: -0.35 },
+    mutes: "mood",
+    doc: "fright: brows up, eyes wide, the mouth round and open, never a smile",
   },
   tiredness: {
     rest: 0,
@@ -155,6 +158,7 @@ export function apply(mapping, metrics) {
   const index = metricIndex(metrics);
   const out = {};
   const shift = {};
+  const muted = mutes(mapping, index);
   for (const [key, rule] of Object.entries(mapping)) {
     const metric = index.get(rule.metric);
     if (!metric) continue;
@@ -170,13 +174,26 @@ export function apply(mapping, metrics) {
     }
     const t = scale(rule, metric.value);
     if (key in EFFECTS) {
-      for (const [param, d] of Object.entries(offsets(EFFECTS[key], t))) shift[param] = (shift[param] ?? 0) + d;
+      const k = t > EFFECTS[key].rest ? 1 - (muted[key] ?? 0) : 1;
+      for (const [param, d] of Object.entries(offsets(EFFECTS[key], t))) shift[param] = (shift[param] ?? 0) + k * d;
     } else {
       out[key] = t;
     }
   }
   for (const [param, d] of Object.entries(shift)) {
     if (!(param in out)) out[param] = clamp01(PARAMS[param].neutral + d);
+  }
+  return out;
+}
+
+/** How much of an expression's glad half others take away: all of it when they are half way. */
+function mutes(mapping, index) {
+  const out = {};
+  for (const [key, rule] of Object.entries(mapping)) {
+    const target = EFFECTS[key]?.mutes;
+    const value = target && index.get(rule.metric)?.value;
+    if (value === undefined || value === null || !Number.isFinite(Number(value))) continue;
+    out[target] = Math.max(out[target] ?? 0, Math.min(1, 2 * scale(rule, value)));
   }
   return out;
 }
