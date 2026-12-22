@@ -91,6 +91,46 @@ mapping: {
 
 `neglect` grows hair and a beard, so `hours_on_shift` shows on the man only.
 
+### Ten metrics, three states
+
+Each row is one metric on one rule, at the bottom, the middle and the top of
+its range, for the man and the woman in the Color style, variant `duotone`.
+Everything else stays calm, so the row shows that rule alone.
+
+```js
+mapping: {
+  face_width: { metric: "memory_used", domain: [0, 100] },
+  glasses: { metric: "alerts", values: { ok: null, warn: "light", critical: "dark" } },
+  neglect: { metric: "hours_since_deploy", domain: [0, 72] },
+  hair_messy: { metric: "queue_length", domain: [0, 200] },
+  alarm: { metric: "error_rate", domain: [0, 5] },
+  acne: { metric: "open_bugs", domain: [0, 30] },
+  anger: { metric: "failed_runs", domain: [0, 20] },
+  mood: { metric: "quality_index", domain: [40, 90] },
+  tiredness: { metric: "open_tasks", domain: [0, 60] },
+  flush: { metric: "cpu_temperature", domain: [40, 90] },
+}
+```
+
+![Ten metrics, three states each, in Color duotone](examples/states-duotone.png)
+
+How the ten were picked:
+
+1. 23 candidates were drawn: every expression, parameter and switch, each on
+   a made-up metric.
+2. For each one, the change between its three faces was measured in pixels,
+   colour included, on both characters; the weaker of the two counted.
+3. Rules that mostly repeat a stronger one were left out: `mouth_open` is a
+   part of `alarm`, and `mouth_curve` a part of `mood`.
+4. Two of the measured ten, `eye_size` and `brow_raise`, were hard to see at
+   this size. Spots and cheeks took their place: they are small, but plain in
+   colour, and a measure by area undervalues them.
+
+The man at 96 hours without a release shows the heaviest beard: `neglect`
+at its top gives a full beard and long, messy hair. The woman's face shows
+only the messy hair. `hair` and `beard` alone change the
+man only, so they are not in the sheet.
+
 ## How it works
 
 1. **The source** sends a state: metrics with their values. It knows nothing

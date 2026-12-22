@@ -4,7 +4,8 @@
 //
 //   node examples/sheets.mjs <out-dir>
 //
-// writes characters.html, day-man.html and day-woman.html; the PNGs in this
+// writes characters.html, day-man.html, day-woman.html and
+// states-duotone.html; the PNGs in this
 // folder are screenshots of their <main> at twice the pixel density.
 
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -98,3 +99,44 @@ for (const [name, look, beardless] of [["man", CHARACTERS[0][1], false], ["woman
   });
   writeFileSync(join(out, `day-${name}.html`), page(280, `<main style="--cols: 3">${figures.join("")}</main>`));
 }
+
+// ---- Ten metrics, three states each ----------------------------------------
+//
+// The ten rules that change the face most visibly, picked by an experiment
+// over 23 candidates (every expression, parameter and switch on a made-up
+// metric): the faces were drawn at three values for the man and the woman,
+// the change measured in pixels (colour counts), and rules that repeat a
+// stronger one (mouth_open is a part of alarm) left out. Of the ten measured,
+// two (eye_size, brow_raise) were barely readable at the size of the README
+// and gave way to spots and cheeks: small but plain in colour, which a
+// measure by area undervalues.
+
+export const STATES = [
+  ["face_width", "memory_used", "%", { domain: [0, 100] }, [0, 50, 100]],
+  ["glasses", "alerts", "", { values: { ok: null, warn: "light", critical: "dark" } }, ["ok", "warn", "critical"]],
+  ["neglect", "hours_since_deploy", " h", { domain: [0, 72] }, [0, 36, 96]],
+  ["hair_messy", "queue_length", "", { domain: [0, 200] }, [0, 100, 200]],
+  ["alarm", "error_rate", "%", { domain: [0, 5] }, [0, 2.5, 5]],
+  ["acne", "open_bugs", "", { domain: [0, 30] }, [0, 15, 30]],
+  ["anger", "failed_runs", "", { domain: [0, 20] }, [0, 10, 20]],
+  ["mood", "quality_index", "", { domain: [40, 90] }, [40, 65, 90]],
+  ["tiredness", "open_tasks", "", { domain: [0, 60] }, [0, 30, 60]],
+  ["flush", "cpu_temperature", " °C", { domain: [40, 90] }, [40, 65, 90]],
+];
+
+const duotone = renderer("color", "duotone");
+const rest = { ...neutral(), mouth_curve: 0.6 };
+const rows = STATES.map(([key, metric, unit, rule, values]) => {
+  const mapping = checkMapping({ [key]: { metric, ...rule } });
+  const faces = [["man", CHARACTERS[0][1]], ["woman", CHARACTERS[1][1]]].flatMap(([name, look]) =>
+    values.map((v) => {
+      const params = { ...rest, ...apply(mapping, { [metric]: v }) };
+      return figure(renderToString(duotone, params, look, { title: `${name}, ${metric} ${v}${unit}` }), `${name} · <b>${v}${unit}</b>`);
+    }),
+  );
+  return `<h3><b>${metric}</b> → ${key}</h3>${faces.join("")}`;
+});
+writeFileSync(
+  join(out, "states-duotone.html"),
+  page(120, `<style>h3 { grid-column: 1 / -1; margin: 10px 0 0; font: 12px system-ui, sans-serif; color: #57606a; } h3 b { color: #1f2328; } figcaption b { font-weight: 600; }</style><main style="--cols: 6">${rows.join("")}</main>`),
+);
