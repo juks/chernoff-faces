@@ -4,9 +4,9 @@
 //
 //   node examples/sheets.mjs <out-dir>
 //
-// writes characters.html, day-man.html, day-woman.html and
-// states-duotone.html; the PNGs in this
-// folder are screenshots of their <main> at twice the pixel density.
+// writes title.html, characters.html, day-man.html, day-woman.html and
+// states-duotone.html; the PNGs in this folder are screenshots of their
+// <main> at twice the pixel density.
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -139,4 +139,41 @@ const rows = STATES.map(([key, metric, unit, rule, values]) => {
 writeFileSync(
   join(out, "states-duotone.html"),
   page(120, `<style>h3 { grid-column: 1 / -1; margin: 10px 0 0; font: 12px system-ui, sans-serif; color: #57606a; } h3 b { color: #1f2328; } figcaption b { font-weight: 600; }</style><main style="--cols: 6">${rows.join("")}</main>`),
+);
+
+// ---- The title: one metric rises, every style shows it ----------------------
+
+const RATES = [0, 1, 1.7, 2.5, 3.5, 5];
+
+// Who, how they are drawn, and the rest of the state: quality sets the mood.
+const TITLE = [
+  ["Man", "man", "color", "duotone", { quality_index: 65 }],
+  ["Woman", "woman", "color", "duotone", { quality_index: 65 }],
+  ["Man, glad", "man", "color", "duotone", { quality_index: 90 }],
+  ["Woman, glad", "woman", "line", "clean", { quality_index: 90 }],
+  ["Man, unshaven, sad", "man", "line", "clean", { quality_index: 40, hours_since_deploy: 43 }],
+  ["Man", "man", "pixel", "mono", { quality_index: 65 }],
+  ["Boy", "boy", "sketch", "pencil", { quality_index: 65 }],
+  ["Rivet, an engineer", null, "sprite", "rivet", { quality_index: 90 }],
+];
+const titleRules = checkMapping({
+  mood: { metric: "quality_index", domain: [40, 90] },
+  alarm: { metric: "error_rate", domain: [0, 5] },
+  neglect: { metric: "hours_since_deploy", domain: [0, 72] },
+});
+const looks = Object.fromEntries(CHARACTERS);
+const capital = (s) => s[0].toUpperCase() + s.slice(1);
+const titleRows = TITLE.map(([who, character, style, variant, state]) => {
+  const drawn = renderer(style, variant);
+  if (drawn.variant !== variant) throw new Error(`no variant ${variant} in ${style}`);
+  const faces = RATES.map((error_rate) => {
+    const params = { ...neutral(), ...apply(titleRules, { ...state, error_rate }) };
+    return `<figure>${renderToString(drawn, params, looks[character] ?? {}, { title: `${who}, error rate ${error_rate}%` })}</figure>`;
+  });
+  return `<div class="who"><b>${who}</b><span>${capital(style)} · ${variant}</span></div>${faces.join("")}`;
+});
+const titleHead = `<div class="who"><span>error_rate</span></div>${RATES.map((r) => `<div class="rate">${r}%</div>`).join("")}`;
+writeFileSync(
+  join(out, "title.html"),
+  page(130, `<style>main { grid-template-columns: 150px repeat(6, 130px); align-items: center; } .who { display: flex; flex-direction: column; gap: 3px; padding-left: 6px; font-size: 14px; } .who b { font-weight: 600; } .who span { color: #57606a; font-size: 13px; } .rate { text-align: center; font-size: 14px; font-weight: 600; padding: 2px 0; }</style><main>${titleHead}${titleRows.join("")}</main>`),
 );
