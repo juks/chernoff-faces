@@ -5,7 +5,9 @@ face that moves smoothly from one state to the next. Four characters, five
 drawing styles with three variants each. One ES module, no dependencies, MIT
 licence.
 
-![Four characters in every style and variant](examples/characters.png)
+![One metric, the error rate, rises from 0 to 5%: men, women, a boy and a sprite character in five styles go from calm or glad to worried or frightened](examples/title.png)
+
+One metric rises from left to right; each row is another character and style.
 
 ## Why a face
 
@@ -240,6 +242,8 @@ The look (`gender`, `age`, `seed`) does not depend on the metrics. The seed
 picks the skin and hair colours in the colour styles.
 
 ## Styles
+
+![Four characters in every style and variant](examples/characters.png)
 
 | Style | Variants | Notes |
 |---|---|---|
