@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chernoff faces — styles and variants</title>
+<style>
+  :root { --ink: #1f2328; --muted: #656d76; --line: #d8dee4; --paper: #ffffff; --tint: #f6f8fa; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px 40px 48px; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--paper); }
+  h1 { font-size: 22px; font-weight: 600; margin: 0 0 4px; }
+  .lead { color: var(--muted); margin: 0 0 28px; max-width: 70ch; }
+  .style { display: grid; grid-template-columns: 150px repeat(3, 1fr); gap: 16px; padding: 20px 0; border-top: 1px solid var(--line); }
+  .style h2 { font-size: 16px; font-weight: 600; margin: 0; }
+  .style p { color: var(--muted); margin: 4px 0 0; font-size: 12.5px; }
+  .variant { background: var(--tint); border-radius: 8px; padding: 12px 12px 10px; }
+  .variant h3 { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
+  .faces { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .face { aspect-ratio: 120 / 140; }
+  .face.square { aspect-ratio: 1; }
+  .who { font-size: 11.5px; color: var(--muted); text-align: center; margin-top: 2px; }
+  .dark .variant.on-dark { background: #2a2f36; }
+  .dark .variant.on-dark h3 { color: #e6edf3; }
+</style>
+</head>
+<body>
+<h1 data-t="title">Chernoff faces: five styles, three variants each</h1>
+<p class="lead" data-t="lead">One geometry and one set of parameters; a style only paints them. Every variant shows the same three states.</p>
+<main id="sheet"></main>
+<script type="module">
+  import { Face, renderer } from "../src/index.js";
+
+  const ru = new URLSearchParams(location.search).get("lang") === "ru";
+  const T = ru
+    ? {
+        title: "Лица Чернова: пять стилей, по три варианта",
+        lead: "Геометрия и параметры общие, стиль только раскрашивает. В каждом варианте одни и те же три состояния: мужчина спокоен, в очках, с бородой; женщина смеётся; ребёнок устал и тревожится, на лице прыщи.",
+        man: "мужчина", woman: "женщина", child: "ребёнок",
+        calm: "спокоен", laugh: "смеётся", pain: "больно",
+        styles: {
+          line: ["Line", "Контур одним цветом"], color: ["Color", "Заливка, тон кожи и волос по seed"],
+          sketch: ["Sketch", "Рисунок от руки, штрих дрожит"], pixel: ["Pixel", "Общая геометрия на грубой сетке"],
+          sprite: ["Спрайт", "Готовые кадры по состоянию, свои персонажи"],
+        },
+        variants: { clean: "чистый", marker: "маркер", fine: "тонкий", warm: "тёплый", bold: "плотный", duotone: "два тона", pencil: "карандаш", pen: "перо", charcoal: "уголь", mono: "1 бит", handheld: "карманный", arcade: "аркада", rivet: "Заклёпка — прораб", bolt: "Болт — робот", pip: "Пип — курьер" },
+      }
+    : {
+        title: "Chernoff faces: five styles, three variants each",
+        lead: "One geometry and one set of parameters; a style only paints them. Every variant shows the same three states: the man is calm, with glasses and a beard; the woman laughs; the child is tired and worried, with spots.",
+        man: "man", woman: "woman", child: "child",
+        calm: "calm", laugh: "laughs", pain: "hurts",
+        styles: {
+          line: ["Line", "Outline in one colour"], color: ["Color", "Fills; skin and hair tone by seed"],
+          sketch: ["Sketch", "Hand-drawn, a shaky stroke"], pixel: ["Pixel", "The shared geometry on a coarse grid"],
+          sprite: ["Sprite", "Prepared frames by state, our own characters"],
+        },
+        variants: { clean: "clean", marker: "marker", fine: "fine", warm: "warm", bold: "bold", duotone: "duotone", pencil: "pencil", pen: "pen", charcoal: "charcoal", mono: "1-bit", handheld: "handheld", arcade: "arcade", rivet: "Rivet, site engineer", bolt: "Bolt, service robot", pip: "Pip, young courier" },
+      };
+  document.documentElement.lang = ru ? "ru" : "en";
+  document.title = T.title;
+  for (const el of document.querySelectorAll("[data-t]")) el.textContent = T[el.dataset.t];
+
+  const PEOPLE = [
+    { who: T.man, look: { gender: "male", age: "adult", seed: 1 }, params: { mouth_curve: 0.66, eye_open: 0.7, hair: 0.45, beard: 0.6, glasses: "light", pupil_x: 0.6 } },
+    { who: T.woman, look: { gender: "female", age: "adult", seed: 2 }, params: { mouth_curve: 0.95, mouth_open: 0.6, mouth_width: 0.7, brow_raise: 0.65, eye_open: 0.85, flush: 0.7 } },
+    { who: T.child, look: { gender: "male", age: "child", seed: 3 }, params: { mouth_curve: 0.28, brow_slope: 0.85, brow_knit: 0.45, eye_open: 0.45, fatigue: 0.75, pupil_x: 0.3, pupil_y: 0.62, acne: 5 } },
+  ];
+  // A sprite character has its own gender and age: it shows three states instead.
+  const STATES = [
+    { who: T.calm, params: { mouth_curve: 0.7, brow_knit: 0.1, fatigue: 0.1, pupil_x: 0.5 } },
+    { who: T.laugh, params: { mouth_curve: 0.95, mouth_open: 0.7, brow_knit: 0, fatigue: 0, pupil_x: 0.8 } },
+    { who: T.pain, params: { mouth_curve: 0.2, brow_slope: 0.85, brow_knit: 0.3, eye_open: 0.2, fatigue: 0.7, pupil_x: 0.5 } },
+  ];
+
+  const sheet = document.getElementById("sheet");
+  for (const style of ["line", "color", "sketch", "pixel", "sprite"]) {
+    const row = document.createElement("section");
+    row.className = "style";
+    const [name, about] = T.styles[style];
+    row.innerHTML = `<div><h2>${name}</h2><p>${about}</p></div>`;
+    for (const variant of renderer(style).variants) {
+      const card = document.createElement("div");
+      card.className = "variant";
+      card.innerHTML = `<h3>${T.variants[variant]}</h3><div class="faces"></div>`;
+      const faces = card.querySelector(".faces");
+      const items = style === "sprite" ? STATES.map((s) => ({ ...s, look: {} })) : PEOPLE;
+      for (const item of items) {
+        const cell = document.createElement("div");
+        const box = document.createElement("div");
+        box.className = style === "sprite" ? "face square" : "face";
+        cell.append(box);
+        cell.insertAdjacentHTML("beforeend", `<div class="who">${item.who}</div>`);
+        faces.append(cell);
+        new Face({ renderer: renderer(style, variant), look: item.look, params: item.params, label: `${name} ${variant}: ${item.who}` }).mount(box);
+      }
+      row.append(card);
+    }
+    sheet.append(row);
+  }
+  document.body.dataset.ready = "1";
+</script>
+</body>
+</html>

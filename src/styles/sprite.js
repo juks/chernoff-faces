@@ -1,0 +1,227 @@
+// The sprite mode: the face is one of a fixed set of frames, picked by a
+// discrete state — gaze (left / ahead / right) × wellbeing (5 levels) ×
+// reaction (none / pain / anger / laughter). The mechanic follows the old
+// status-bar faces of shooters; the characters and their art are our own.
+//
+// Limits (also in the README): poses are discrete, so a small move of a
+// metric may not change the frame; a change is a swap of frames (the face
+// can crossfade them), not a smooth move; hair, beard, glasses and spots
+// show only where the sheet has a layer for them; gender and age are the
+// character's own.
+//
+// The sheet is built once per character from its own pixel shapes and
+// cached by frame key, so a page pays for each frame once.
+
+import { VIEW } from "../geometry.js";
+import { gridToSvg, outline, rasterize } from "./raster.js";
+
+const COLS = 32;
+const BOX = { width: VIEW.width, height: VIEW.width };
+
+const rect = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+const oval = (cx, cy, rx, ry, n = 20) => Array.from({ length: n }, (_, i) => {
+  const a = (Math.PI * 2 * i) / n;
+  return [cx + rx * Math.cos(a), cy + ry * Math.sin(a)];
+});
+const arc = (cx, cy, rx, ry, from, to, n = 12) => Array.from({ length: n + 1 }, (_, i) => {
+  const a = from + ((to - from) * i) / n;
+  return [cx + rx * Math.cos(a), cy + ry * Math.sin(a)];
+});
+
+/** The discrete state of a frame from continuous parameters. */
+export function frameState(p) {
+  const gaze = p.pupil_x < 0.36 ? "left" : p.pupil_x > 0.64 ? "right" : "ahead";
+  const good = 0.55 * p.mouth_curve + 0.25 * (1 - p.brow_knit) + 0.2 * (1 - p.fatigue);
+  const level = Math.max(0, Math.min(4, Math.floor(good * 5)));
+  let reaction = "none";
+  if (p.mouth_open > 0.45 && p.mouth_curve > 0.7) reaction = "laugh";
+  else if (p.brow_slope < 0.3 && p.brow_knit > 0.5) reaction = "anger";
+  else if (p.eye_open < 0.3 && p.brow_slope > 0.6) reaction = "pain";
+  return { gaze, level, reaction, glasses: p.glasses, acne: Math.min(6, p.acne) };
+}
+
+const gx = { left: -3, ahead: 0, right: 3 };
+
+// Shared pieces of a human character's face; positions are in the 120 × 120 box.
+function humanFace(s, c, opts) {
+  const out = [];
+  const eyeY = opts.eyeY;
+  const shut = s.reaction === "pain" || (s.reaction === "laugh" && s.level >= 3);
+  for (const side of [-1, 1]) {
+    const ex = 60 + side * 17;
+    if (shut) {
+      out.push({ role: "ink", kind: "stroke", width: 3.2, closed: false, points: arc(ex, eyeY + (s.reaction === "laugh" ? 3 : 0), 7, 4, s.reaction === "laugh" ? Math.PI : 0, s.reaction === "laugh" ? Math.PI * 2 : Math.PI) });
+    } else {
+      out.push({ role: "white", kind: "fill", closed: true, points: rect(ex - 7, eyeY - 5, 14, 10) });
+      out.push({ role: "iris", kind: "fill", closed: true, points: rect(ex - 3 + gx[s.gaze], eyeY - 4, 7, 8) });
+    }
+    // Brows: anger pulls the inner ends down, worry up.
+    const tilt = s.reaction === "anger" ? 5 : s.level <= 1 ? -4 : 0;
+    out.push({ role: "brow", kind: "stroke", width: 3.6, closed: false, points: [[ex - side * 8, eyeY - 10 + tilt], [ex + side * 9, eyeY - 12]] });
+  }
+  const my = opts.mouthY;
+  if (s.reaction === "laugh") {
+    out.push({ role: "mouth", kind: "both", width: 2, closed: true, points: [...arc(60, my - 2, 13, 11, 0, Math.PI, 10)] });
+    out.push({ role: "teeth", kind: "fill", closed: true, points: rect(50, my - 2, 20, 4) });
+  } else if (s.reaction === "anger") {
+    out.push({ role: "mouth", kind: "fill", closed: true, points: rect(48, my - 3, 24, 7) });
+    out.push({ role: "teeth", kind: "fill", closed: true, points: rect(50, my - 2, 20, 2.5) });
+  } else if (s.reaction === "pain") {
+    out.push({ role: "mouth", kind: "fill", closed: true, points: oval(60, my + 1, 6, 7) });
+  } else {
+    // Wellbeing bends the mouth from a frown (0) to a grin (4).
+    const bend = (s.level - 2) * 3.5;
+    out.push({ role: "ink", kind: "stroke", width: 3.2, closed: false, points: [[46, my - bend], [53, my + bend * 0.3], [60, my + bend * 0.6], [67, my + bend * 0.3], [74, my - bend]] });
+  }
+  return out;
+}
+
+// Wellbeing marks, our own: a sweat drop, then a plaster, then a bruise.
+function wear(s, c, cx = 60) {
+  const out = [];
+  if (s.level <= 3) out.push({ role: "sweat", kind: "fill", closed: true, points: [[cx + 31, 50], [cx + 35, 58], [cx + 31, 62], [cx + 27, 58]] });
+  if (s.level <= 2) out.push({ role: "bag", kind: "stroke", width: 2.4, closed: false, points: [[cx - 25, 62], [cx - 11, 63]] }, { role: "bag", kind: "stroke", width: 2.4, closed: false, points: [[cx + 11, 63], [cx + 25, 62]] });
+  if (s.level <= 1) out.push({ role: "plaster", kind: "both", width: 1.5, closed: true, points: [[cx - 32, 80], [cx - 18, 74], [cx - 15, 80], [cx - 29, 86]] });
+  if (s.level === 0) out.push({ role: "bruise", kind: "fill", closed: true, points: oval(cx + 22, 74, 7, 5) });
+  return out;
+}
+
+function glassesLayer(s, eyeY) {
+  if (!s.glasses) return [];
+  const dark = s.glasses === "dark" || s.glasses === "visor";
+  const lens = dark ? "lens_dark" : "lens_light";
+  if (s.glasses === "visor") return [{ role: lens, kind: "both", width: 2, closed: true, points: rect(36, eyeY - 7, 48, 14) }];
+  return [
+    { role: lens, kind: "both", width: 2.5, closed: true, points: s.glasses === "round" ? oval(43, eyeY, 10, 9) : rect(33, eyeY - 7, 20, 14) },
+    { role: lens, kind: "both", width: 2.5, closed: true, points: s.glasses === "round" ? oval(77, eyeY, 10, 9) : rect(67, eyeY - 7, 20, 14) },
+    { role: "ink", kind: "stroke", width: 2.5, closed: false, points: [[53, eyeY - 3], [67, eyeY - 3]] },
+  ];
+}
+
+function spots(s) {
+  const at = [[38, 74], [84, 70], [70, 30], [44, 86], [80, 84], [52, 28]];
+  return at.slice(0, s.acne).map(([x, y]) => ({ role: "spot", kind: "fill", closed: true, points: oval(x, y, 2.4, 2.4, 8) }));
+}
+
+// Rivet: a site engineer in an orange hard hat.
+function rivet(s) {
+  const eyeY = 56;
+  return [
+    { role: "skin", kind: "fill", closed: true, points: [...arc(60, 52, 34, 32, Math.PI, Math.PI * 2), [94, 70], [88, 92], [74, 104], [46, 104], [32, 92], [26, 70]] },
+    { role: "skin_dark", kind: "fill", closed: true, points: [[26, 70], [32, 92], [46, 104], [40, 88], [34, 70]] },
+    { role: "ear", kind: "fill", closed: true, points: oval(24, 60, 5, 8) },
+    { role: "ear", kind: "fill", closed: true, points: oval(96, 60, 5, 8) },
+    { role: "stubble", kind: "fill", closed: true, points: [[34, 82], [46, 100], [74, 100], [86, 82], [76, 92], [44, 92]] },
+    ...humanFace(s, null, { eyeY, mouthY: 84 }),
+    { role: "hat", kind: "fill", closed: true, points: [...arc(60, 36, 36, 26, Math.PI, Math.PI * 2), [100, 38], [100, 44], [20, 44], [20, 38]] },
+    { role: "hat_band", kind: "fill", closed: true, points: rect(54, 10, 12, 30) },
+    { role: "hat_dark", kind: "fill", closed: true, points: rect(18, 40, 84, 5) },
+    ...wear(s),
+    ...glassesLayer(s, eyeY),
+    ...spots(s),
+  ];
+}
+
+// Bolt: a service robot with a visor; its "eyes" are two lamps behind it.
+function bolt(s) {
+  const eyeY = 54;
+  const lamp = s.reaction === "anger" ? "lamp_hot" : s.level <= 1 ? "lamp_low" : "lamp";
+  const lampH = s.reaction === "pain" ? 2 : s.reaction === "laugh" ? 4 : 8;
+  const out = [
+    // Wide enough to cover a cell centre: a thinner line on x = 60 falls between two cells.
+    { role: "antenna", kind: "stroke", width: 5, closed: false, points: [[60, 26], [60, 8]] },
+    { role: s.level <= 1 ? "lamp_low" : "lamp", kind: "fill", closed: true, points: oval(60, 6, 5, 5, 10) },
+    { role: "metal", kind: "fill", closed: true, points: [[26, 22], [94, 22], [100, 30], [100, 96], [92, 106], [28, 106], [20, 96], [20, 30]] },
+    { role: "metal_dark", kind: "fill", closed: true, points: [[20, 82], [100, 82], [100, 96], [92, 106], [28, 106], [20, 96]] },
+    { role: "bolt", kind: "fill", closed: true, points: oval(28, 30, 3, 3, 8) },
+    { role: "bolt", kind: "fill", closed: true, points: oval(92, 30, 3, 3, 8) },
+    { role: "visor", kind: "fill", closed: true, points: rect(30, eyeY - 12, 60, 24) },
+  ];
+  for (const side of [-1, 1]) {
+    out.push({ role: lamp, kind: "fill", closed: true, points: rect(60 + side * 15 - 5 + gx[s.gaze] * 1.5, eyeY - lampH / 2, 10, lampH) });
+  }
+  // The mouth is a row of lit segments in a dark slot: wellbeing bends the
+  // row, laughter opens it, pain breaks it into a zigzag, anger lights it hot.
+  out.push({ role: "visor", kind: "fill", closed: true, points: rect(34, 82, 52, 18) });
+  const bend = (s.level - 2) * 2.5;
+  const tall = s.reaction === "laugh" ? 9 : 4;
+  const segment = s.reaction === "anger" ? "lamp_hot" : s.level <= 1 ? "lamp_low" : "lamp";
+  for (let i = 0; i < 5; i++) {
+    const x = 37 + i * 9.5;
+    let lift = Math.abs(i - 2) === 2 ? bend : Math.abs(i - 2) === 1 ? bend * 0.4 : 0;
+    if (s.reaction === "laugh") lift = 0;
+    if (s.reaction === "pain") lift = i % 2 ? 3 : -3;
+    out.push({ role: segment, kind: "fill", closed: true, points: rect(x, 91 - lift - tall / 2, 7, tall) });
+  }
+  if (s.level <= 2) out.push({ role: "rust", kind: "fill", closed: true, points: oval(86, 72, 6, 4) });
+  if (s.level <= 1) out.push({ role: "crack", kind: "stroke", width: 2, closed: false, points: [[34, 24], [40, 34], [36, 40], [42, 46]] });
+  if (s.level === 0) out.push({ role: "smoke", kind: "fill", closed: true, points: oval(96, 14, 7, 5) });
+  return out;
+}
+
+// Pip: a young courier in a green knit hat and a scarf.
+function pip(s) {
+  const eyeY = 62;
+  return [
+    { role: "scarf", kind: "fill", closed: true, points: [[30, 96], [90, 96], [94, 112], [26, 112]] },
+    { role: "skin", kind: "fill", closed: true, points: oval(60, 66, 34, 36, 28) },
+    { role: "ear", kind: "fill", closed: true, points: oval(26, 66, 5, 7) },
+    { role: "ear", kind: "fill", closed: true, points: oval(94, 66, 5, 7) },
+    { role: "freckle", kind: "fill", closed: true, points: oval(40, 78, 2, 2, 6) },
+    { role: "freckle", kind: "fill", closed: true, points: oval(80, 78, 2, 2, 6) },
+    ...humanFace(s, null, { eyeY, mouthY: 86 }),
+    { role: "hat", kind: "fill", closed: true, points: [...arc(60, 46, 36, 30, Math.PI, Math.PI * 2), [96, 50], [24, 50]] },
+    { role: "hat_dark", kind: "fill", closed: true, points: rect(22, 42, 76, 9) },
+    { role: "pompom", kind: "fill", closed: true, points: oval(60, 14, 7, 6, 12) },
+    ...wear(s),
+    ...glassesLayer(s, eyeY),
+    ...spots(s),
+  ];
+}
+
+const CHARACTERS = {
+  rivet: {
+    build: rivet,
+    palette: { skin: "#e7b08a", skin_dark: "#c98e68", ear: "#d99c76", stubble: "#b78d6f", white: "#fbf7ef", iris: "#2f5f8a", brow: "#4a2f20", ink: "#2b1d14", mouth: "#5a2020", teeth: "#fbf7ef", hat: "#f08a24", hat_band: "#ffd166", hat_dark: "#b85f12", sweat: "#8ecae6", bag: "#a7735a", plaster: "#f2d7b6", bruise: "#7d5a94", lens_dark: "#20242b", lens_light: "#cfe8f2", spot: "#d0453f" },
+  },
+  bolt: {
+    build: bolt,
+    palette: { metal: "#9aa7b4", metal_dark: "#6f7c89", bolt: "#4c5661", visor: "#1d2a33", lamp: "#4fd1c5", lamp_low: "#2c7a73", lamp_hot: "#ff7a45", grille: "#38434d", antenna: "#4c5661", rust: "#b5652e", crack: "#2b3238", smoke: "#c9cdd1", ink: "#1d2a33", lens_dark: "#0e1318", lens_light: "#cfe8f2", spot: "#b5652e" },
+  },
+  pip: {
+    build: pip,
+    palette: { skin: "#f3c9a6", ear: "#e7b38d", freckle: "#c98a5e", white: "#ffffff", iris: "#3a7d44", brow: "#7a4a2a", ink: "#3a2416", mouth: "#6b2a2a", teeth: "#ffffff", hat: "#3a9d5d", hat_dark: "#2a7445", pompom: "#e9f5db", scarf: "#e76f51", sweat: "#8ecae6", bag: "#c99a7a", plaster: "#f5dcc0", bruise: "#8a6aa0", lens_dark: "#20242b", lens_light: "#d7eef6", spot: "#d0453f" },
+  },
+};
+
+export function spriteRenderer(variant) {
+  const name = variant in CHARACTERS ? variant : "rivet";
+  const ch = CHARACTERS[name];
+  const cache = new Map();
+  return {
+    style: "sprite",
+    variant: name,
+    variants: Object.keys(CHARACTERS),
+    capabilities: new Set(["pupil_x", "mouth_curve", "mouth_open", "brow_knit", "brow_slope", "eye_open", "fatigue", "glasses", "acne"]),
+    frameState,
+    render(params) {
+      const s = frameState(params);
+      const key = `${s.gaze}.${s.level}.${s.reaction}.${s.glasses ?? "-"}.${s.acne}`;
+      let body = cache.get(key);
+      if (!body) {
+        const list = ch.build(s);
+        const paint = (shape) => {
+          const color = ch.palette[shape.role];
+          if (!color) return null;
+          return shape.kind === "stroke" ? { stroke: color } : { fill: color, stroke: shape.kind === "both" ? ch.palette.ink : null };
+        };
+        const raster = outline(rasterize(list, BOX, COLS, paint, 0.45), ch.palette.ink);
+        body = gridToSvg(raster);
+        cache.set(key, body);
+      }
+      const regions = { eyes: [28, 40, 64, 30], mouth: [40, 76, 40, 22] };
+      if (s.glasses) regions.glasses = [30, 44, 60, 22];
+      return { view: { width: BOX.width, height: BOX.height }, defs: "", body, regions, crisp: true, frame: key };
+    },
+  };
+}
