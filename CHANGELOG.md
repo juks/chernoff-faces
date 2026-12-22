@@ -13,5 +13,8 @@
 - Styles: Line, Color, Sketch, Pixel and Sprite, three variants each.
 - Sources: fixed object, polling with ETag, server-sent events.
 - Optional tooltips over the features, keyboard reachable.
+- Reactions to events: `face.react(event)` shows a short glad or hurt
+  expression; an anti-flap damper pools frequent events, drops close
+  repetitions of a subject, old and weak events.
 - Example gallery of every style and variant; README pictures from
   `examples/sheets.mjs`.

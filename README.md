@@ -252,16 +252,87 @@ its box `[x, y, w, h]`; the tooltips use it.
 - `fromPolling(url, onState, { intervalMs })`: a JSON endpoint, polled with
   `If-None-Match`.
 - `fromSse(url, onState, { onEvent })`: server-sent events. A `status` event
-  carries a whole state; a `face.event` event carries one event.
+  carries a whole state; a `face.event` event carries one event, for
+  `face.react` (see below).
 
 Each returns `{ close() }`.
+
+## Reactions to events
+
+The state says how things are; an event says that something has just
+happened: a task closed, an urgent bug came in. `face.react(event)` answers
+an event with a short expression on top of the state, then the face returns
+to the state:
+
+```js
+const face = new Face({ mapping, reactions: { hold: 2500 } });
+fromSse("/status/events", (state) => face.update(state.metrics), {
+  onEvent: (event) => face.react(event),
+});
+face.react({ kind: "task.done", valence: 0.6, at: "2026-12-22T15:30:00Z", label: "Task closed" });
+```
+
+An event is `{ kind, valence, at, label }`. `valence` runs from −1 (bad
+news) to 1 (good news): a positive one makes the face glad for a moment, a
+negative one makes it wince, in proportion. `at` and `label` are optional.
+
+### Against flapping
+
+Real streams are noisy: a counter goes up and down, a batch of tasks closes
+in one minute, a reconnect replays old events. A face that twitches at each
+of them tells nothing, so every event passes a damper first:
+
+- **Too frequent.** Two reactions are at least `gap` apart. Events that
+  come in between are pooled, and when the gap is over the pool plays once,
+  with the valences added up: a burst of good news makes one broad smile,
+  while good and bad news together cancel out.
+- **Close repetitions.** An event whose subject came less than `repeat` ago
+  is dropped. The subject is the kind up to its last dot, so `quality.up`
+  and `quality.down` are one subject: a value swinging around a threshold
+  shows once.
+- **Old news.** An event older than `stale` (by its `at`) is dropped.
+- **Small news.** An event, or a pooled sum, weaker than `threshold` shows
+  nothing.
+
+`react` returns what became of the event: `shown`, `pooled`, `repeat`,
+`stale`, `weak`, `invalid` or `off`.
+
+### Reaction settings
+
+All times are in milliseconds.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `hold` | 2500 | How long a reaction stays on the face. |
+| `gap` | 10000 | The shortest time between two reactions. |
+| `repeat` | 120000 | The same subject again within this time is ignored. |
+| `stale` | 60000 | Events older than this are ignored. |
+| `threshold` | 0.3 | The weakest valence that shows, 0…1. |
+| `effects` | see below | Parameter offsets per unit of valence: `{ glad, hurt }`. |
+| `subject` | kind up to its last dot | `(kind) => string`: which kinds count as one. |
+| `onShow` | — | Called with `{ kind, valence, label, count? }` when a reaction plays; use it, say, for a polite live region. |
+
+`reactions: false` turns reactions off. An unknown setting or parameter
+name throws, as in the mapping. The default `effects`:
+
+```js
+{
+  glad: { mouth_curve: 0.45, mouth_width: 0.15, eye_open: -0.1, brow_raise: 0.1 },
+  hurt: { brow_raise: 0.45, brow_knit: 0.3, eye_open: 0.25, mouth_open: 0.45, mouth_curve: -0.3 },
+}
+```
+
+A reaction never changes the state: `update` keeps working while one plays,
+and the face returns to the newest state. The damper is exported as
+`Damper` if you need the same filtering elsewhere.
 
 ## Accessibility
 
 - The face is an `<svg role="img">` with a label.
 - Tooltips are off by default. When on, every feature with a metric behind it
   takes keyboard focus and names that metric and its value.
-- With `prefers-reduced-motion`, the face changes without a transition.
+- With `prefers-reduced-motion`, the face changes without a transition;
+  reactions still show, without the in-between frames.
 
 ## Development
 

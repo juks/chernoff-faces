@@ -6,6 +6,7 @@
 import { FEATURE_PARAMS } from "./geometry.js";
 import { apply, checkMapping, drivers, metricIndex, smooth } from "./mapping.js";
 import { appearance, normalize } from "./params.js";
+import { Damper, reactionOffsets, reactionSettings } from "./reactions.js";
 import { renderer as byName } from "./renderers.js";
 import { escapeXml } from "./svg.js";
 import { easings, transition } from "./transition.js";
@@ -32,8 +33,10 @@ export class Face {
    * @param {boolean} [o.tooltips] hints over the features, off by default
    * @param {number} [o.transitionMs] how long a change of state takes
    * @param {string} [o.label]   accessible name of the face
+   * @param {object|false} [o.reactions] reactions to events and their damper (reactions.js); false turns them off
+   * @param {() => number} [o.clock] milliseconds now, Date.now by default (tests)
    */
-  constructor({ style = "line", variant, renderer, mapping = {}, look = {}, params = {}, tooltips = false, transitionMs = 900, label = "Chernoff face" }) {
+  constructor({ style = "line", variant, renderer, mapping = {}, look = {}, params = {}, tooltips = false, transitionMs = 900, label = "Chernoff face", reactions = {}, clock = Date.now }) {
     if (renderer && !renderer.render) throw new Error("a renderer needs a render() method");
     this.renderer = renderer ?? byName(style, variant);
     this.mapping = checkMapping(mapping);
@@ -44,6 +47,11 @@ export class Face {
     this.tooltips = Boolean(tooltips);
     this.transitionMs = transitionMs;
     this.label = label;
+    this.reactions = reactionSettings(reactions);
+    this.damper = this.reactions && new Damper(this.reactions);
+    this.reaction = null; // offsets on top of the target while a reaction plays
+    this.timers = new Set();
+    this.clock = clock;
     this.motion = null;
     this.frame = 0;
     this.el = null;
@@ -80,16 +88,72 @@ export class Face {
 
   /** Moves to a parameter set (partial is fine); `immediate` skips the transition. */
   set(params, { immediate = false } = {}) {
-    const to = normalize({ ...this.target, ...params });
-    this.target = to;
-    if (immediate || !this.el || this.transitionMs <= 0 || this.#still()) {
+    this.target = normalize({ ...this.target, ...params });
+    this.#go(this.transitionMs, immediate);
+  }
+
+  /**
+   * One event ({ kind, valence -1…1, at, label }): a short glad or hurt
+   * expression on top of the state, through the anti-flap damper. Returns
+   * what became of the event: shown, pooled, repeat, stale, weak, invalid
+   * or off.
+   */
+  react(event) {
+    if (!this.damper) return "off";
+    const now = this.clock();
+    const r = this.damper.offer(event, now);
+    if (r.show) this.#play(r.show);
+    if (r.verdict === "pooled" && !this.pending) {
+      this.pending = true;
+      this.#later(r.due - now, () => {
+        this.pending = false;
+        const show = this.damper.flush(this.clock());
+        if (show) this.#play(show);
+      });
+    }
+    return r.verdict;
+  }
+
+  #play(show) {
+    this.reaction = reactionOffsets(this.reactions.effects, show.valence);
+    const ease = Math.min(this.transitionMs, 400);
+    this.#go(ease);
+    this.reactions.onShow?.(show);
+    clearTimeout(this.release);
+    this.timers.delete(this.release);
+    this.release = this.#later(this.reactions.hold, () => {
+      this.reaction = null;
+      this.#go(ease);
+    });
+  }
+
+  #later(ms, fn) {
+    const id = setTimeout(() => {
+      this.timers.delete(id);
+      fn();
+    }, Math.max(0, ms));
+    this.timers.add(id);
+    return id;
+  }
+
+  /** What the face shows: the target, plus a reaction while one plays. */
+  #shown() {
+    if (!this.reaction) return this.target;
+    const out = { ...this.target };
+    for (const [param, d] of Object.entries(this.reaction)) out[param] = (out[param] ?? 0) + d;
+    return normalize(out);
+  }
+
+  #go(ms, immediate = false) {
+    const to = this.#shown();
+    if (immediate || !this.el || ms <= 0 || this.#still()) {
       this.motion = null;
       this.params = to;
       this.#draw();
       return;
     }
     const now = performance.now();
-    this.motion = transition(this.motion ? this.motion.at(now) : this.params, to, now, this.transitionMs, easings.inOut);
+    this.motion = transition(this.motion ? this.motion.at(now) : this.params, to, now, ms, easings.inOut);
     if (!this.frame) this.frame = requestAnimationFrame((t) => this.#step(t));
   }
 
@@ -100,6 +164,8 @@ export class Face {
   }
 
   destroy() {
+    for (const id of this.timers) clearTimeout(id);
+    this.timers.clear();
     if (this.frame) cancelAnimationFrame(this.frame);
     this.frame = 0;
     this.svg?.remove();
