@@ -85,6 +85,25 @@ test("glasses take at most five values", () => {
   assert.throws(() => checkMapping({ glasses: { metric: "m", values: { a: "monocle" } } }), MappingError);
 });
 
+test("hair and beard grow on an adult man only; others skip them quietly", () => {
+  const moved = (look, key) => {
+    const drawn = (value) => JSON.stringify(shapes({ ...neutral(), [key]: value }, look));
+    return drawn(0) !== drawn(1);
+  };
+  for (const key of ["hair", "beard"]) {
+    assert.ok(moved({ gender: "male", age: "adult", seed: 5 }, key), `man: ${key}`);
+    assert.ok(!moved({ gender: "female", age: "adult", seed: 2 }, key), `woman: ${key}`);
+    assert.ok(!moved({ gender: "male", age: "child", seed: 4 }, key), `boy: ${key}`);
+    assert.ok(!moved({ gender: "female", age: "child", seed: 3 }, key), `girl: ${key}`);
+  }
+});
+
+test("spots have an upper limit", () => {
+  assert.equal(normalize({ acne: 999 }).acne, MAX_ACNE);
+  assert.equal(apply(checkMapping({ acne: { metric: "bugs", domain: [0, 10] } }), { bugs: 1e6 }).acne, MAX_ACNE);
+  assert.equal(apply(checkMapping({ acne: { metric: "bugs", domain: [0, 10], max: 5 } }), { bugs: 1e6 }).acne, 5);
+});
+
 test("bad rules are refused", () => {
   assert.throws(() => checkMapping({ nose_length: { metric: "m" } }), MappingError);
   assert.throws(() => checkMapping({ fatigue: { metric: "" } }), MappingError);
