@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chernoff faces: life</title>
+<style>
+  body { margin: 0 auto; max-width: 960px; padding: 32px 20px; font: 16px/1.5 system-ui, sans-serif; color: #1f2328; background: #fff; }
+  h1 { font-size: 24px; margin: 0 0 8px; }
+  p { max-width: 65ch; margin: 0 0 20px; }
+  form { display: flex; flex-wrap: wrap; gap: 12px 32px; align-items: center; margin-bottom: 24px; }
+  label { display: flex; gap: 10px; align-items: center; }
+  main { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 24px; }
+  .face { aspect-ratio: 6 / 7; }
+  figure { margin: 0; }
+  figcaption { margin-top: 10px; text-align: center; color: #59636e; }
+</style>
+</head>
+<body>
+<h1>Life</h1>
+<p>Blinks, glances and yawns on top of the state. A tired face blinks more and yawns, a tense one stares and its eyes dart about. Under reduced motion the faces stay still.</p>
+<form>
+  <label>Tiredness <input type="range" name="tired" min="0" max="1" step="0.05" value="0.2"></label>
+  <label>Tension <input type="range" name="tense" min="0" max="1" step="0.05" value="0"></label>
+  <button type="button" name="yawn">Yawn now</button>
+</form>
+<main></main>
+<script type="module">
+  import { Face } from "../src/index.js";
+
+  const people = [
+    ["Line", { style: "line", look: { gender: "male", seed: 7 }, params: { hair: 0.45, beard: 0.3 } }],
+    ["Color", { style: "color", look: { gender: "female", seed: 2 } }],
+    ["Sketch", { style: "sketch", look: { age: "child", seed: 3 } }],
+    ["Pixel", { style: "pixel", variant: "arcade", look: { gender: "male", seed: 1 } }],
+    ["Sprite", { style: "sprite" }],
+  ];
+  const mapping = { tiredness: { metric: "tired" }, anger: { metric: "tense" } };
+  const faces = people.map(([name, options]) => {
+    const figure = document.createElement("figure");
+    figure.innerHTML = `<div class="face"></div><figcaption>${name}</figcaption>`;
+    document.querySelector("main").append(figure);
+    return new Face({ ...options, mapping, life: true, label: `${name} face` }).mount(figure.firstChild);
+  });
+  const form = document.forms[0];
+  const update = () => faces.forEach((f) => f.update({ tired: form.tired.valueAsNumber, tense: form.tense.valueAsNumber }));
+  form.addEventListener("input", update);
+  form.yawn.addEventListener("click", () => {
+    if (form.tired.valueAsNumber < 0.6) form.tired.value = 0.6;
+    update();
+    faces.forEach((f) => f.yawn());
+  });
+  update();
+  document.body.dataset.ready = "1";
+</script>
+</body>
+</html>

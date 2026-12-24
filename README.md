@@ -283,12 +283,19 @@ Pass your own renderer as `new Face({ renderer })`. It is an object:
 {
   style, variant, variants,
   capabilities,          // a Set of the parameters it can show
-  render(params, look),  // returns { view, defs, body, regions, crisp? }
+  render(params, look, state),  // returns { view, defs, body, regions, crisp?, live? }
 }
 ```
 
-`params` is always the full, normalized set. `regions` maps a feature name to
-its box `[x, y, w, h]`; the tooltips use it.
+`params` is always the full, normalized set: what to draw now. `state` is the
+same without blinks, glances and yawns (see [Life](#life)); a renderer that
+picks a frame by the mood should pick it by `state`. `regions` maps a feature
+name to its box `[x, y, w, h]`; the tooltips use it.
+
+`live` is optional and makes life cheap. Put the eyes, the brows and the mouth
+into one `<g data-live="">` in `body` and return `live(params)`, the inside of
+that group for other parameters: a blink then redraws the group and nothing
+else.
 
 ## Feeding the face
 
@@ -370,19 +377,65 @@ A reaction never changes the state: `update` keeps working while one plays,
 and the face returns to the newest state. The damper is exported as
 `Damper` if you need the same filtering elsewhere.
 
+## Life
+
+A face that never blinks looks like a picture. With `life` on, it blinks,
+glances aside and, when tired, yawns:
+
+```js
+new Face({ mapping, life: true });
+new Face({ mapping, life: { blink: 15, yawn: false } });
+```
+
+Life is off by default. It carries no data: it moves the eyes, the brows and
+the mouth for a moment and always comes back to the state. How often it does
+so follows the face:
+
+| Move | Calm face | Tired face | Tense face |
+|---|---|---|---|
+| Blink | about 12 a minute, 2–8 s apart | more often and slower | less often: it stares |
+| Glance | aside and back, every 9 s or so | the same | darts about, every 2–3 s |
+| Yawn | never | 4–7 s long, every minute or two, from `fatigue` 0.5 | never by itself |
+
+Tired is the parameter `fatigue`; tense is a knitted brow or eyes wider than
+usual. Now and then a tired or a tense face also screws its eyes up. The
+timing follows measurements of people: a lid falls in 75 ms and takes over
+300 ms to rise, and the pauses are uneven.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `blink` | 12 | Blinks a minute of a calm face, 3…30; 0 for none. The real rate stays within 3…30 too. |
+| `glance` | `true` | Glances aside. |
+| `yawn` | `true` | Yawns of a tired face. |
+| `random` | `Math.random` | Where chance comes from; pass a seeded function to repeat a run. |
+
+`face.yawn()` makes it yawn now; it returns `false` while life is off or asleep.
+
+An event wins over a yawn: a [reaction](#reactions-to-events) cuts it short,
+and no yawn starts into one.
+
+Between moves nothing is drawn, there is only a timer. Life stops in a hidden
+tab, for a face scrolled out of view and under `prefers-reduced-motion`; when
+it starts again, nothing is made up for. The styles Line, Color and Sketch
+redraw only the eyes, the brows and the mouth; Pixel draws the whole face, so
+think twice before you bring dozens of large Pixel faces to life. Sprite swaps
+frames: eyes shut, a glance, a yawn.
+
+`examples/life.html` shows it, with sliders for tiredness and tension.
+
 ## Accessibility
 
 - The face is an `<svg role="img">` with a label.
 - Tooltips are off by default. When on, every feature with a metric behind it
   takes keyboard focus and names that metric and its value.
-- With `prefers-reduced-motion`, the face changes without a transition;
-  reactions still show, without the in-between frames.
+- With `prefers-reduced-motion`, the face changes without a transition and
+  has no life; reactions still show, without the in-between frames.
 
 ## Development
 
 ```sh
 npm test                               # node:test, no dependencies
-python3 -m http.server 8000            # then open /examples/gallery.html
+python3 -m http.server 8000            # then open /examples/gallery.html or life.html
 node examples/sheets.mjs /tmp/sheets   # the README pictures as HTML pages
 ```
 

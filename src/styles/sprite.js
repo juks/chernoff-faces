@@ -28,16 +28,24 @@ const arc = (cx, cy, rx, ry, from, to, n = 12) => Array.from({ length: n + 1 }, 
   return [cx + rx * Math.cos(a), cy + ry * Math.sin(a)];
 });
 
-/** The discrete state of a frame from continuous parameters. */
-export function frameState(p) {
-  const gaze = p.pupil_x < 0.36 ? "left" : p.pupil_x > 0.64 ? "right" : "ahead";
+/**
+ * The discrete state of a frame from continuous parameters. `state` is what
+ * the face says without its life (life.js): a blink of a worried face is a
+ * blink, not pain.
+ */
+export function frameState(shown, state = shown) {
+  const p = state;
+  const gaze = shown.pupil_x < 0.36 ? "left" : shown.pupil_x > 0.64 ? "right" : "ahead";
   const good = 0.55 * p.mouth_curve + 0.25 * (1 - p.brow_knit) + 0.2 * (1 - p.fatigue);
   const level = Math.max(0, Math.min(4, Math.floor(good * 5)));
   let reaction = "none";
   if (p.mouth_open > 0.45 && p.mouth_curve > 0.7) reaction = "laugh";
   else if (p.brow_slope < 0.3 && p.brow_knit > 0.5) reaction = "anger";
   else if (p.eye_open < 0.3 && p.brow_slope > 0.6) reaction = "pain";
-  return { gaze, level, reaction, glasses: p.glasses, acne: Math.min(6, p.acne) };
+  if (shown.mouth_open - state.mouth_open > 0.3) reaction = "yawn";
+  const out = { gaze, level, reaction, glasses: p.glasses, acne: Math.min(6, p.acne) };
+  if (shown.eye_open < 0.4 * state.eye_open) out.shut = true;
+  return out;
 }
 
 const gx = { left: -3, ahead: 0, right: 3 };
@@ -46,7 +54,7 @@ const gx = { left: -3, ahead: 0, right: 3 };
 function humanFace(s, c, opts) {
   const out = [];
   const eyeY = opts.eyeY;
-  const shut = s.reaction === "pain" || (s.reaction === "laugh" && s.level >= 3);
+  const shut = s.shut || s.reaction === "yawn" || s.reaction === "pain" || (s.reaction === "laugh" && s.level >= 3);
   for (const side of [-1, 1]) {
     const ex = 60 + side * 17;
     if (shut) {
@@ -63,6 +71,8 @@ function humanFace(s, c, opts) {
   if (s.reaction === "laugh") {
     out.push({ role: "mouth", kind: "both", width: 2, closed: true, points: [...arc(60, my - 2, 13, 11, 0, Math.PI, 10)] });
     out.push({ role: "teeth", kind: "fill", closed: true, points: rect(50, my - 2, 20, 4) });
+  } else if (s.reaction === "yawn") {
+    out.push({ role: "mouth", kind: "both", width: 2, closed: true, points: oval(60, my + 1, 8, 10) });
   } else if (s.reaction === "anger") {
     out.push({ role: "mouth", kind: "fill", closed: true, points: rect(48, my - 3, 24, 7) });
     out.push({ role: "teeth", kind: "fill", closed: true, points: rect(50, my - 2, 20, 2.5) });
@@ -126,7 +136,7 @@ function rivet(s) {
 function bolt(s) {
   const eyeY = 54;
   const lamp = s.reaction === "anger" ? "lamp_hot" : s.level <= 1 ? "lamp_low" : "lamp";
-  const lampH = s.reaction === "pain" ? 2 : s.reaction === "laugh" ? 4 : 8;
+  const lampH = s.shut || s.reaction === "pain" || s.reaction === "yawn" ? 2 : s.reaction === "laugh" ? 4 : 8;
   const out = [
     // Wide enough to cover a cell centre: a thinner line on x = 60 falls between two cells.
     { role: "antenna", kind: "stroke", width: 5, closed: false, points: [[60, 26], [60, 8]] },
@@ -144,7 +154,7 @@ function bolt(s) {
   // row, laughter opens it, pain breaks it into a zigzag, anger lights it hot.
   out.push({ role: "visor", kind: "fill", closed: true, points: rect(34, 82, 52, 18) });
   const bend = (s.level - 2) * 2.5;
-  const tall = s.reaction === "laugh" ? 9 : 4;
+  const tall = s.reaction === "laugh" ? 9 : s.reaction === "yawn" ? 13 : 4;
   const segment = s.reaction === "anger" ? "lamp_hot" : s.level <= 1 ? "lamp_low" : "lamp";
   for (let i = 0; i < 5; i++) {
     const x = 37 + i * 9.5;
@@ -204,9 +214,9 @@ export function spriteRenderer(variant) {
     variants: Object.keys(CHARACTERS),
     capabilities: new Set(["pupil_x", "mouth_curve", "mouth_open", "brow_knit", "brow_slope", "eye_open", "fatigue", "glasses", "acne"]),
     frameState,
-    render(params) {
-      const s = frameState(params);
-      const key = `${s.gaze}.${s.level}.${s.reaction}.${s.glasses ?? "-"}.${s.acne}`;
+    render(params, look, state) {
+      const s = frameState(params, state);
+      const key = `${s.gaze}.${s.level}.${s.reaction}.${s.glasses ?? "-"}.${s.acne}${s.shut ? ".shut" : ""}`;
       let body = cache.get(key);
       if (!body) {
         const list = ch.build(s);

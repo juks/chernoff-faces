@@ -864,26 +864,40 @@ function acne(L, p, look) {
   return out;
 }
 
-/** All shapes of a face, back to front. */
-export function shapes(p, look) {
-  const L = layout(p, look);
+/**
+ * The shapes of a face in three layers, from back to front. The middle one
+ * holds all that life moves (life.js): the eyes, the brows, the nose between
+ * them and the mouth. `p` is what the face shows now, `state` the same without
+ * life: hair and beard, hundreds of shapes, stay where the state has them.
+ */
+export function layers(p, look, state = p) {
+  const L = layout(state, look);
   const head = headOutline(L.cx, L.cy, L.rx, L.ryTop, L.ryBottom, L.square);
-  const beardy = grows(look) && p.beard >= 0.3;
-  return [
-    ...hairBack(L, p, look),
-    ...body(L),
-    ...ears(L),
-    { feature: "face", role: "skin", kind: "both", points: head, closed: true, width: 1.8, id: "head" },
-    ...cheeks(L, p),
-    ...acne(L, p, look),
-    ...beard(L, p, look),
-    ...eyes(L, p),
-    ...brows(L, p),
-    ...nose(L),
-    ...mouth(L, p, beardy),
-    ...hairFront(L, p, look),
-    ...glasses(L, p),
-  ];
+  return {
+    back: [
+      ...hairBack(L, state, look),
+      ...body(L),
+      ...ears(L),
+      { feature: "face", role: "skin", kind: "both", points: head, closed: true, width: 1.8, id: "head" },
+      ...cheeks(L, state),
+      ...acne(L, state, look),
+      ...beard(L, state, look),
+    ],
+    live: liveShapes(p, look),
+    front: [...hairFront(L, state, look), ...glasses(L, state)],
+  };
+}
+
+/** The middle layer alone: a blink redraws nothing else. */
+export function liveShapes(p, look) {
+  const L = layout(p, look);
+  return [...eyes(L, p), ...brows(L, p), ...nose(L), ...mouth(L, p, grows(look) && p.beard >= 0.3)];
+}
+
+/** All shapes of a face, from back to front. */
+export function shapes(p, look, state = p) {
+  const { back, live, front } = layers(p, look, state);
+  return [...back, ...live, ...front];
 }
 
 /** Bounding boxes of the features, for the tooltips: { feature: [x, y, w, h] }. */

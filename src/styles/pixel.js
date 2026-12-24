@@ -76,8 +76,8 @@ export function pixelRenderer(variant) {
     variants: Object.keys(PIXEL),
     // Small moves vanish between cells: the eyes and the mouth still read.
     capabilities: new Set([...PARAM_NAMES, "glasses", "acne"]),
-    render(params, look) {
-      const all = shapes(params, look);
+    render(params, look, state) {
+      const all = shapes(params, look, state);
       // On a coarse grid the fine lines (lower lids, folds, creases, bags) only
       // smear the eyes; the low variants leave them out.
       const list = v.low ? all.filter((s) => s.role !== "bag" && !(s.role === "ink_soft" && !s.keep)) : all;

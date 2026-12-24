@@ -4,6 +4,7 @@
 // renderer's.
 
 import { FEATURE_PARAMS } from "./geometry.js";
+import { feeling, Life, lifeSettings } from "./life.js";
 import { apply, checkMapping, drivers, metricIndex, smooth } from "./mapping.js";
 import { appearance, normalize } from "./params.js";
 import { Damper, reactionOffsets, reactionSettings } from "./reactions.js";
@@ -11,6 +12,8 @@ import { renderer as byName } from "./renderers.js";
 import { escapeXml } from "./svg.js";
 import { easings, transition } from "./transition.js";
 
+// A renderer that can only draw the whole face draws its life at this pace at most.
+const WHOLE_FRAME_MS = 45;
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 /** Draws one parameter set to an SVG string (no DOM needed: tests and servers). */
@@ -34,9 +37,10 @@ export class Face {
    * @param {number} [o.transitionMs] how long a change of state takes
    * @param {string} [o.label]   accessible name of the face
    * @param {object|false} [o.reactions] reactions to events and their damper (reactions.js); false turns them off
+   * @param {object|boolean} [o.life] blinks, glances and yawns (life.js); off by default, true for the defaults
    * @param {() => number} [o.clock] milliseconds now, Date.now by default (tests)
    */
-  constructor({ style = "line", variant, renderer, mapping = {}, look = {}, params = {}, tooltips = false, transitionMs = 900, label = "Chernoff face", reactions = {}, clock = Date.now }) {
+  constructor({ style = "line", variant, renderer, mapping = {}, look = {}, params = {}, tooltips = false, transitionMs = 900, label = "Chernoff face", reactions = {}, life = false, clock = Date.now }) {
     if (renderer && !renderer.render) throw new Error("a renderer needs a render() method");
     this.renderer = renderer ?? byName(style, variant);
     this.mapping = checkMapping(mapping);
@@ -50,6 +54,11 @@ export class Face {
     this.reactions = reactionSettings(reactions);
     this.damper = this.reactions && new Damper(this.reactions);
     this.reaction = null; // offsets on top of the target while a reaction plays
+    this.lifeSettings = lifeSettings(life);
+    this.html = null;
+    this.live = null; // the group a renderer can redraw alone
+    this.life = null; // only while the face is awake: mounted, on screen, in a visible tab
+    this.seen = true;
     this.timers = new Set();
     this.clock = clock;
     this.motion = null;
@@ -73,6 +82,7 @@ export class Face {
     el.append(svg);
     if (this.tooltips) this.#tips();
     this.#draw();
+    if (this.lifeSettings) this.#watch();
     return this;
   }
 
@@ -114,9 +124,18 @@ export class Face {
     return r.verdict;
   }
 
+  /** Yawns now; false when the face has no life at the moment (life.js). */
+  yawn() {
+    if (!this.life) return false;
+    this.life.yawnNow(performance.now());
+    if (!this.frame) this.frame = requestAnimationFrame((t) => this.#step(t));
+    return true;
+  }
+
   #play(show) {
     this.reaction = reactionOffsets(this.reactions.effects, show.valence);
     const ease = Math.min(this.transitionMs, 400);
+    this.life?.hush(performance.now());
     this.#go(ease);
     this.reactions.onShow?.(show);
     clearTimeout(this.release);
@@ -168,6 +187,11 @@ export class Face {
     this.timers.clear();
     if (this.frame) cancelAnimationFrame(this.frame);
     this.frame = 0;
+    this.unwatch?.();
+    this.unwatch = null;
+    this.life = null;
+    this.live = null;
+    this.html = null; // the next mount() draws anew
     this.svg?.remove();
     this.tip?.remove();
     this.el = null;
@@ -187,29 +211,101 @@ export class Face {
     });
   }
 
+  // Life goes on only where somebody sees it: not in a hidden tab, not for a
+  // face scrolled away, not under less motion.
+  #watch() {
+    const doc = this.el.ownerDocument;
+    const wake = () => this.#wake();
+    const off = [];
+    doc.addEventListener("visibilitychange", wake);
+    off.push(() => doc.removeEventListener("visibilitychange", wake));
+    if (typeof matchMedia === "function") {
+      const query = matchMedia("(prefers-reduced-motion: reduce)");
+      query.addEventListener?.("change", wake);
+      off.push(() => query.removeEventListener?.("change", wake));
+    }
+    if (typeof IntersectionObserver === "function") {
+      this.seen = false; // the observer tells at once
+      const observer = new IntersectionObserver((entries) => {
+        this.seen = entries.at(-1).isIntersecting;
+        this.#wake();
+      });
+      observer.observe(this.el);
+      off.push(() => observer.disconnect());
+    }
+    this.unwatch = () => off.forEach((f) => f());
+    this.#wake();
+  }
+
+  #wake() {
+    const awake = Boolean(this.el) && this.seen && !this.el.ownerDocument.hidden && !this.#still();
+    if (awake === Boolean(this.life)) return;
+    if (awake) {
+      this.life = new Life(this.lifeSettings, performance.now());
+      if (this.live) this.live.group.style.willChange = "transform";
+      this.#plan();
+      return;
+    }
+    clearTimeout(this.beat);
+    this.timers.delete(this.beat);
+    this.life = null;
+    if (!this.motion) this.#draw(); // the plain state, not a half-shut eye
+  }
+
+  // Nothing is drawn until the next blink, glance or yawn: a timer, not a loop.
+  #plan() {
+    clearTimeout(this.beat);
+    this.timers.delete(this.beat);
+    if (!this.life) return;
+    this.beat = this.#later(this.life.due() - performance.now(), () => {
+      if (!this.frame) this.frame = requestAnimationFrame((t) => this.#step(t));
+    });
+  }
+
   #still() {
     return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   }
 
   #step(now) {
     this.frame = 0;
-    if (!this.motion) return;
-    this.params = this.motion.at(now);
-    const done = this.motion.done(now);
-    if (done) {
-      this.params = this.motion.to;
-      this.motion = null;
+    const moved = Boolean(this.motion);
+    if (moved) {
+      this.params = this.motion.at(now);
+      if (this.motion.done(now)) {
+        this.params = this.motion.to;
+        this.motion = null;
+      }
     }
-    this.#draw();
-    if (!done) this.frame = requestAnimationFrame((t) => this.#step(t));
+    const lived = this.life && !moved;
+    this.life?.advance(now, feeling(this.target), Boolean(this.reaction));
+    const more = Boolean(this.motion || this.life?.moving());
+    // Life alone needs little: the middle layer of a renderer that has one,
+    // else a whole drawing. Its last frame always comes: the plain state.
+    const early = lived && more && now - this.drawnAt < (this.live ? this.life.frameMs(now) : WHOLE_FRAME_MS);
+    if (lived && this.live && !early) {
+      this.drawnAt = now;
+      this.live.group.innerHTML = this.live.draw(this.life.apply(this.params, now));
+      this.html = null; // what stands is no longer the last whole drawing
+    } else if (!early) this.#draw(now);
+    if (more) this.frame = requestAnimationFrame((t) => this.#step(t));
+    else this.#plan();
   }
 
-  #draw() {
+  #draw(now = performance.now()) {
     if (!this.svg) return;
-    const r = this.renderer.render(this.params, this.look);
+    this.drawnAt = now;
+    const shown = this.life ? this.life.apply(this.params, now) : this.params;
+    const r = this.renderer.render(shown, this.look, this.params);
     this.svg.setAttribute("viewBox", `0 0 ${r.view.width} ${r.view.height}`);
     if (r.crisp) this.svg.setAttribute("shape-rendering", "crispEdges");
-    this.art.innerHTML = `<defs>${r.defs}</defs>${r.body}`;
+    const html = `<defs>${r.defs}</defs>${r.body}`;
+    if (html === this.html) return; // a sprite between two frames of its sheet
+    this.html = html;
+    this.art.innerHTML = html;
+    const group = r.live && this.art.querySelector("[data-live]");
+    this.live = group ? { group, draw: r.live } : null;
+    // A layer of its own: a blink does not repaint hundreds of hairs.
+    if (group && this.life) group.style.willChange = "transform";
     this.regions = r.regions;
     if (this.hits) this.#placeHits();
   }
