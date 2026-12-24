@@ -12,9 +12,7 @@ import { renderer as byName } from "./renderers.js";
 import { escapeXml } from "./svg.js";
 import { easings, transition } from "./transition.js";
 
-// Life is drawn at half the rate of the screen; a renderer that can only draw
-// the whole face, a little slower still.
-const LIVE_FRAME_MS = 30;
+// A renderer that can only draw the whole face draws its life at this pace at most.
 const WHOLE_FRAME_MS = 45;
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -242,6 +240,7 @@ export class Face {
     if (awake === Boolean(this.life)) return;
     if (awake) {
       this.life = new Life(this.lifeSettings, performance.now());
+      if (this.live) this.live.group.style.willChange = "transform";
       this.#plan();
       return;
     }
@@ -280,7 +279,7 @@ export class Face {
     const more = Boolean(this.motion || this.life?.moving());
     // Life alone needs little: the middle layer of a renderer that has one,
     // else a whole drawing. Its last frame always comes: the plain state.
-    const early = lived && more && now - this.drawnAt < (this.live ? LIVE_FRAME_MS : WHOLE_FRAME_MS);
+    const early = lived && more && now - this.drawnAt < (this.live ? this.life.frameMs(now) : WHOLE_FRAME_MS);
     if (lived && this.live && !early) {
       this.drawnAt = now;
       this.live.group.innerHTML = this.live.draw(this.life.apply(this.params, now));
@@ -303,6 +302,8 @@ export class Face {
     this.art.innerHTML = html;
     const group = r.live && this.art.querySelector("[data-live]");
     this.live = group ? { group, draw: r.live } : null;
+    // A layer of its own: a blink does not repaint hundreds of hairs.
+    if (group && this.life) group.style.willChange = "transform";
     this.regions = r.regions;
     if (this.hits) this.#placeHits();
   }

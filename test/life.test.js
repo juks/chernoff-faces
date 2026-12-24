@@ -77,7 +77,7 @@ test("the lid falls faster than it rises, and slower on a tired face", () => {
   const b = blinks[0];
   const end = new Life(settings(), 0);
   end.blink = b;
-  assert.ok(end.lid(b.end) <= 0.02, "what is cut off cannot be seen");
+  assert.ok(end.lid(b.end) <= 0.055, "what is cut off cannot be seen");
   const tired = live({}, { tired: 1, tense: 0 }, 60_000).blinks[0];
   assert.ok(tired.close > 75 && tired.open > 440);
 });
@@ -186,7 +186,7 @@ function world(t, { reduced = false } = {}) {
     for (const [name, d] of Object.entries(saved)) d ? Object.defineProperty(globalThis, name, d) : delete globalThis[name];
   });
   const doc = { hidden: false, on: new Set(), addEventListener: (_, f) => doc.on.add(f), removeEventListener: (_, f) => doc.on.delete(f) };
-  const group = { innerHTML: "" };
+  const group = { innerHTML: "", style: {} };
   doc.createElementNS = () => ({ style: {}, setAttribute() {}, append() {}, remove() {}, querySelector: () => group });
   const w = {
     jobs, doc, media, observers, group,
@@ -300,7 +300,7 @@ test("a blink redraws only the live layer, and leaves what the state says", (t) 
   const face = new Face({ renderer: w.renderer, life: { glance: false, yawn: false, random: rng(5) } }).mount(w.host);
   w.run(60_000);
   assert.equal(w.drawn, 1, "the whole face is drawn once");
-  assert.ok(calls.length > 12 * 8 && calls.length < 14 * 16, `${calls.length}`);
+  assert.ok(calls.length > 12 * 6 && calls.length < 14 * 12, `${calls.length}`);
   while (face.life.moving()) w.run(16);
   assert.equal(w.group.innerHTML, `eye ${face.params.eye_open}`);
   face.update({});

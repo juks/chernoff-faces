@@ -19,7 +19,7 @@ export const BLINK_RANGE = Object.freeze([3, 30]);
 
 const CLOSE_MS = 75;
 const OPEN_MS = 440;
-const OPEN_SEEN = 0.73; // the rest of the way is under a tenth of a pixel: not worth its frames
+const OPEN_SEEN = 0.63; // the lid is 95 % up by then; the rest cannot be seen and is not worth its frames
 const JUMP_MS = 30;
 const CUT_MS = 250;
 const YAWN_FROM = 0.5; // a face less tired than this does not yawn
@@ -159,6 +159,12 @@ export class Life {
   /** Whether the face has to be drawn frame by frame now. */
   moving() {
     return Boolean(this.blink || this.jump || this.yawn);
+  }
+
+  /** How long a frame may stand: quick moves need every other frame of the screen, slow ones fewer. */
+  frameMs(now) {
+    const opening = this.blink && now > this.blink.start + this.blink.close + this.blink.hold;
+    return this.jump || (this.blink && !(opening && this.lid(now) < 0.5)) ? 30 : 45;
   }
 
   /** When something starts next. */
