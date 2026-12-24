@@ -1,7 +1,7 @@
 // The vector styles: Line, Color and Sketch. Each has three variants; a
 // variant is a palette and a pen, the geometry is shared.
 
-import { regions, shapes, VIEW } from "../geometry.js";
+import { layers, liveShapes, regions, VIEW } from "../geometry.js";
 import { PARAM_NAMES } from "../params.js";
 import { rng } from "../random.js";
 import { drawShapes, FINE_ROLES, hairPath, smoothPath } from "../svg.js";
@@ -217,10 +217,12 @@ function sketchShade(s, v) {
   }
 }
 
-function sketchShapes(list, v, look) {
+// `from` is the place of the list's first shape in the whole face: a shape
+// wobbles by its place, the same whether the face is drawn whole or in part.
+function sketchShapes(list, v, look, from) {
   const out = [];
   list.forEach((s, k) => {
-    const seed = look.seed * 1009 + k * 17;
+    const seed = look.seed * 1009 + (from + k) * 17;
     const fill = sketchShade(s, v);
     const base = s.role === "skin" || s.role === "eye_white" || s.role === "cloth";
     if (s.role === "hair") out.push({ ...s, kind: "fill", sketch: { fill: "#ffffff", opacity: 1 } });
@@ -265,24 +267,36 @@ export function vectorRenderer(style, variant) {
   const variants = { line: LINE, color: COLOR, sketch: SKETCH }[style];
   if (!variants) throw new Error(`unknown vector style ${style}`);
   const name = variant in variants ? variant : Object.keys(variants)[0];
+  const draw = (list, look, uid, from) => {
+    if (style === "line") return drawShapes(list, lineStyle(name), uid);
+    if (style === "color") return drawShapes(list, colorStyle(name, look), uid);
+    return drawShapes(sketchShapes(list, SKETCH[name], look, from), sketchStyle(name), uid);
+  };
   return {
     style,
     variant: name,
     variants: Object.keys(variants),
     capabilities: style === "line" || style === "sketch" ? new Set([...ALL].filter((p) => p !== "flush")) : ALL,
-    render(params, look) {
+    render(params, look, state = params) {
       const uid = `cf${++counter}`;
-      const base = shapes(params, look);
-      let list = base;
-      let paint;
-      if (style === "line") paint = lineStyle(name);
-      else if (style === "color") paint = colorStyle(name, look);
-      else {
-        list = sketchShapes(base, SKETCH[name], look);
-        paint = sketchStyle(name);
-      }
-      const { defs, body } = drawShapes(list, paint, uid);
-      return { view: VIEW, defs, body, regions: regions(base) };
+      const { back, live, front } = layers(params, look, state);
+      const behind = back.length;
+      const usual = state === params ? live.length : liveShapes(state, look).length;
+      const a = draw(back, look, uid, 0);
+      const b = draw(live, look, uid, behind);
+      const c = draw(front, look, uid, behind + usual);
+      return {
+        view: VIEW,
+        defs: a.defs + c.defs,
+        body: `${a.body}<g data-live="">${b.defs}${b.body}</g>${c.body}`,
+        regions: regions([...back, ...live, ...front]),
+        // The inside of the data-live group for other parameters: all that a
+        // blink, a glance or a yawn has to redraw.
+        live(moved) {
+          const part = draw(liveShapes(moved, look), look, `cf${++counter}`, behind);
+          return part.defs + part.body;
+        },
+      };
     },
   };
 }

@@ -19,6 +19,12 @@
 - Reactions to events: `face.react(event)` shows a short glad or hurt
   expression; an anti-flap damper pools frequent events, drops close
   repetitions of a subject, old and weak events.
+- Life, off by default: `life: true` makes a face blink, glance aside and yawn
+  when tired, at the pace of people and of its mood. It stops in a hidden tab,
+  out of view and under reduced motion, and redraws only the eyes, the brows
+  and the mouth.
+- Renderers get the state without life as a third argument and may return
+  `live` to redraw that part alone.
 - README title image: one metric rising across characters and styles.
 - Example gallery of every style and variant; README pictures from
   `examples/sheets.mjs`, including ten metrics in three states each in Color
