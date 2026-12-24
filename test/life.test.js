@@ -339,3 +339,18 @@ test("a yawn on demand works once at a time and only while life goes on", (t) =>
   assert.equal(new Face({}).yawn(), false);
   face.destroy();
 });
+
+test("a face mounted again is drawn again, also in the styles that repeat a drawing", (t) => {
+  for (const [style, variant] of [["line", "clean"], ["pixel", "mono"], ["sprite", "rivet"]]) {
+    const w = world(t);
+    const made = [];
+    const create = w.doc.createElementNS;
+    w.doc.createElementNS = (...a) => (made.push(create(...a)), made.at(-1));
+    const face = new Face({ style, variant, life: true }).mount(w.host);
+    face.destroy();
+    made.length = 0;
+    face.mount(w.host);
+    assert.ok(made.some((e) => e.innerHTML?.length > 500), `${style}: nothing drawn`);
+    face.destroy();
+  }
+});

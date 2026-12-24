@@ -190,6 +190,8 @@ export class Face {
     this.unwatch?.();
     this.unwatch = null;
     this.life = null;
+    this.live = null;
+    this.html = null; // the next mount() draws anew
     this.svg?.remove();
     this.tip?.remove();
     this.el = null;
