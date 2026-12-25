@@ -244,7 +244,7 @@ mapping: {
   anger: { metric: "high_in_progress", domain: [10, 30] },
   alarm: [
     { metric: "urgent", domain: [0, 3] },             // urgent tasks, or
-    { metric: "errors_percent", domain: [0.5, 5] },   // failing requests
+    { metric: "errors_percent", domain: [0.5, 3] },   // failing requests
   ],
   neglect: { metric: "deploy_hours", domain: [12, 96] },
   face_width: { metric: "page_p95", domain: [0.3, 2], range: [0.5, 1], curve: "sqrt" },
