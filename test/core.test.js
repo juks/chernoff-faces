@@ -104,6 +104,29 @@ test("spots have an upper limit", () => {
   assert.equal(apply(checkMapping({ acne: { metric: "bugs", domain: [0, 10], max: 5 } }), { bugs: 1e6 }).acne, 5);
 });
 
+test("several metrics may speak for one feature: the furthest is heard", () => {
+  const mapping = checkMapping({
+    alarm: [{ metric: "urgent", domain: [0, 3] }, { metric: "errors", domain: [0, 5] }],
+    acne: [{ metric: "bugs", domain: [0, 10], max: 4 }, { metric: "flaky", domain: [0, 10] }],
+    face_width: [{ metric: "slow", domain: [0, 1], range: [0.5, 1] }, { metric: "thin", domain: [0, 1], range: [0.5, 0] }],
+  });
+  const alone = (metric, value, domain) => apply(checkMapping({ alarm: { metric, domain } }), { [metric]: value }).mouth_open;
+  assert.equal(apply(mapping, { urgent: 1, errors: 5 }).mouth_open, alone("errors", 5, [0, 5]));
+  assert.equal(apply(mapping, { urgent: 3, errors: 1 }).mouth_open, alone("urgent", 3, [0, 3]));
+  assert.equal(apply(mapping, { urgent: 1, errors: null }).mouth_open, alone("urgent", 1, [0, 3]), "the other one is silent");
+  assert.equal(apply(mapping, { bugs: 10, flaky: 5 }).acne, 6);
+  assert.equal(apply(mapping, { slow: 0.2, thin: 0.6 }).face_width, 0.2, "furthest from neutral, not largest");
+  assert.deepEqual(apply(mapping, {}), {});
+
+  const face = new Face({ mapping });
+  face.update({ urgent: 1 });
+  assert.deepEqual(face.missing(), ["errors", "bugs", "flaky", "slow", "thin"]);
+  assert.deepEqual(face.explain("mouth").map((e) => [e.key, e.code, e.value]), [["alarm", "urgent", 1], ["alarm", "errors", undefined]]);
+  assert.throws(() => checkMapping({ alarm: [] }), /empty/);
+  assert.throws(() => checkMapping({ glasses: [{ metric: "a", values: { ok: null } }] }), /one rule only/);
+  assert.throws(() => checkMapping({ alarm: [{ metric: "a" }, { metric: "b", curve: "lin" }] }), /unknown curve/);
+});
+
 test("bad rules are refused", () => {
   assert.throws(() => checkMapping({ nose_length: { metric: "m" } }), MappingError);
   assert.throws(() => checkMapping({ fatigue: { metric: "" } }), MappingError);
@@ -187,6 +210,27 @@ test("a face takes its style by name and remembers metrics between states", () =
   const expected = PARAMS.mouth_curve.neutral + EFFECTS.mood.high.mouth_curve + EFFECTS.anger.high.mouth_curve;
   assert.ok(Math.abs(face.target.mouth_curve - expected) < 1e-9);
   assert.deepEqual(face.explain("mouth").map((e) => e.code).sort(), ["failed", "quality"]);
+});
+
+test("a metric that stops coming holds the face and is named", () => {
+  const mapping = { anger: { metric: "runs", domain: [0, 10] }, alarm: { metric: "errors", domain: [0, 5] }, glasses: { metric: "alerts", values: { ok: null, warn: "light" } } };
+  const face = new Face({ mapping });
+  assert.deepEqual(face.missing(), ["runs", "errors", "alerts"], "nothing has come yet");
+  face.update({ runs: 0, errors: 5, alerts: "warn" });
+  assert.deepEqual(face.missing(), []);
+  const frightened = face.target;
+
+  for (const nothing of [null, undefined, NaN, { value: null }]) {
+    face.update({ runs: 0, errors: nothing, alerts: null });
+    assert.deepEqual(face.target, frightened, "no half-calm face");
+    assert.deepEqual(face.missing(), ["errors", "alerts"]);
+  }
+  assert.equal(face.explain("mouth").find((e) => e.code === "errors").value, undefined);
+
+  face.update({ errors: 0, alerts: "ok" });
+  assert.deepEqual(face.missing(), []);
+  assert.ok(face.target.mouth_open < frightened.mouth_open);
+  assert.equal(face.target.glasses, null);
 });
 
 test("scale respects domain, curve, inversion and range", () => {

@@ -10,7 +10,11 @@
   round. `alarm` turns the corners down and mutes the smile of `mood`: a high
   error rate used to look like laughter.
 - A domain written from high to low flips the scale; mistyped names get a hint.
-- A state may carry only some metrics; the face remembers the others.
+- A state may carry only some metrics; the face remembers the others. A metric
+  that comes without a value holds the face too (it used to calm half of it),
+  and `face.missing()` names it.
+- A key of the mapping may take a list of rules: several metrics for one
+  feature, the one furthest from calm is heard.
 - Hair and beards drawn hair by hair; `hair_messy`: tufts on men and boys,
   uncombed fluffy hair on women and girls; the hair edge is faint.
 - Styles: Line, Color, Sketch, Pixel and Sprite, three variants each.
@@ -26,6 +30,8 @@
 - Renderers get the state without life as a third argument and may return
   `live` to redraw that part alone.
 - README title image: one metric rising across characters and styles.
+- `examples/day.html` plays the day of the README; quick start, options,
+  methods and a real binding in the README.
 - Example gallery of every style and variant; README pictures from
   `examples/sheets.mjs`, including ten metrics in three states each in Color
   duotone, picked by an experiment over 23 candidates.

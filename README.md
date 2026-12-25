@@ -27,6 +27,52 @@ sales. A dashboard gives each one its own chart, and the reader has to put the
 picture together. A face does that part for the reader: a frown, heavy eyelids or
 messy hair say where to look before any chart does.
 
+## Quick start
+
+No build and no install: save this as `face.html`, open it in a browser, move
+the slider.
+
+```html
+<!doctype html>
+<div id="face" style="width: 240px; height: 280px"></div>
+<input id="errors" type="range" min="0" max="5" step="0.1" value="0" aria-label="Error rate">
+<script type="module">
+  import { Face } from "https://cdn.jsdelivr.net/gh/juks/chernoff-faces@main/src/index.js";
+
+  const face = new Face({
+    mapping: {
+      alarm: { metric: "error_rate", domain: [0, 5] }, // 0% is calm, 5% is fright
+      mood: { metric: "quality", domain: [40, 90] },
+    },
+    life: true, // blinks and glances
+  }).mount(document.querySelector("#face"));
+
+  const slider = document.querySelector("#errors");
+  const show = () => face.update({ error_rate: slider.valueAsNumber, quality: 85 });
+  slider.addEventListener("input", show);
+  show();
+</script>
+```
+
+In a project with npm, take the module from GitHub (it is not on the npm
+registry) and pin a commit, so that nothing changes under you:
+
+```sh
+npm install github:juks/chernoff-faces#<commit>
+```
+
+```js
+import { Face } from "chernoff-faces";
+```
+
+The module is plain ES modules without dependencies, so copying `src/` next to
+your page works as well. It needs no inline scripts and no style sheets of its
+own, and works under a strict `Content-Security-Policy`.
+
+From here: [bind your own metrics](#binding-your-metrics),
+[feed the face from a server](#feeding-the-face), pick a [style](#styles), turn
+on [life](#life) and [reactions](#reactions-to-events).
+
 ## What it can show
 
 Anything a number describes. The face does not talk to monitoring systems
@@ -92,6 +138,10 @@ mapping: {
 ![A day of one project: the woman](examples/day-woman.png)
 
 `neglect` grows hair and a beard, so `hours_on_shift` shows on the man only.
+
+To see the day move, serve the repository (`python3 -m http.server 8000`) and
+open `/examples/day.html`: it plays the nine states one after another. The
+states are in [`examples/day.js`](examples/day.js).
 
 ### Ten metrics, three states
 
@@ -162,13 +212,109 @@ const face = new Face({
 fromSse("/status/events", (state) => face.update(state.metrics));
 ```
 
-All the options are plain data, so they can live in a JSON settings file. A
-state may carry only some metrics; the face remembers the others.
+Everything about the look and the rules is plain data, so it can live in a
+JSON settings file.
 
 Without a browser, `renderToString(renderer(style, variant), params, look)`
 returns the SVG as a string, for tests, server pages and images.
 
+## Binding your metrics
+
+1. **Pick the few that matter.** Five to ten metrics are plenty. Give the
+   strongest features (`alarm`, `mood`, `neglect`, `hair_messy`, `glasses`) to
+   what must be seen first; the
+   [ten metrics above](#ten-metrics-three-states) show how each one reads.
+2. **Set the domain from history, not from wishes.** Look at two weeks of the
+   metric. The calm end of `domain` goes where a usual day is, the other end to
+   the worst you have seen or would not accept. A face that frowns every day is
+   soon ignored.
+3. **Mind small numbers.** One failed request of ten is 10% and means nothing.
+   Do it at the source: count a share over at least some hundreds of requests,
+   or send `null` when there is too little to judge by.
+4. **Say when there is no data.** See [Missing data](#missing-data).
+
+A real binding, from the page
+[mapus.ai/production/face](https://mapus.ai/production/face), where the face
+follows a project board, a quality index and the health of the site:
+
+```js
+mapping: {
+  mood: { metric: "quality_index", domain: [55, 85] },
+  tiredness: { metric: "open_tasks", domain: [250, 600], curve: "sqrt" },
+  anger: { metric: "high_in_progress", domain: [10, 30] },
+  alarm: [
+    { metric: "urgent", domain: [0, 3] },             // urgent tasks, or
+    { metric: "errors_percent", domain: [0.5, 5] },   // failing requests
+  ],
+  neglect: { metric: "deploy_hours", domain: [12, 96] },
+  face_width: { metric: "page_p95", domain: [0.3, 2], range: [0.5, 1], curve: "sqrt" },
+  hair_messy: { metric: "pickup", domain: [0, 60] },
+  acne: { metric: "open_bugs", domain: [100, 300], max: 8 },
+  glasses: { metric: "quality_index", values: { ok: null, warn: "light", crit: "dark" } },
+}
+```
+
+- One metric may drive several features: `quality_index` moves the mouth and
+  puts on the glasses.
+- One feature may listen to several metrics: `alarm` takes a list.
+- `range: [0.5, 1]` starts from the neutral width: a fast site gives an
+  ordinary face, a slow one a wide face.
+
+### Missing data
+
+A metric whose value is `null` (or `NaN`) does not read as zero: the face holds
+the last state it knew. That also means it can look calm while the source is
+silent, so tell the reader. `face.missing()` lists the metrics of the mapping
+that never came or came without a value last time:
+
+```js
+fromSse("/status/events", (state) => {
+  face.update(state.metrics);
+  const missing = face.missing();
+  element.classList.toggle("stale", missing.length > 0); // .stale { opacity: 0.4 }
+  note.textContent = missing.length > 0 ? `No data: ${missing.join(", ")}` : "";
+});
+```
+
+A metric that is simply left out of a state is not missing: a state may carry
+only what has changed. So a source that lost a metric must say so with `null`.
+
 ## Settings
+
+### Options
+
+`new Face(options)`; every option may be left out.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `style`, `variant` | `"line"`, the first variant | How it is drawn, see [Styles](#styles). |
+| `look` | `{ gender: "male", age: "adult", seed: 1 }` | Who it is: `gender` `male` or `female`, `age` `adult` or `child`, `seed` any whole number. |
+| `mapping` | `{}` | What each metric moves, see [Rules](#rules). |
+| `params` | neutral | [Parameters](#parameters) to start from. |
+| `transitionMs` | 900 | How long a change of state takes; 0 for at once. |
+| `life` | `false` | Blinks, glances and yawns: `true` or [settings](#life). |
+| `reactions` | on | [Settings](#reaction-settings) of the reactions to events, or `false`. |
+| `tooltips` | `false` | Hints with the metric behind each feature. |
+| `label` | `"Chernoff face"` | The accessible name of the picture. |
+| `renderer` | — | [Your own renderer](#writing-a-renderer) instead of `style` and `variant`. |
+
+### Methods
+
+| Method | What it does |
+|---|---|
+| `mount(element)` | Draws the face into the element and returns the face. It fills the element, so give the element a size; the picture is 6 wide to 7 high. |
+| `update(metrics)` | A new state: `{ code: value }` or a list of `{ code, value, label?, unit?, level? }`. Metrics left out keep their last values. |
+| `missing()` | The metrics of the mapping without a value now, see [Missing data](#missing-data). |
+| `react(event)` | A short [reaction](#reactions-to-events) on top of the state. |
+| `yawn()` | Yawns now, if [life](#life) is on. |
+| `set(params, { immediate })` | Moves the parameters by hand, past the mapping. |
+| `setLook(look)` | Changes the character. |
+| `explain(feature)` | What drives a feature (`"mouth"`, `"brows"`…): a list of `{ key, code, label, value, unit, level }`. |
+| `destroy()` | Removes the picture, timers and listeners. |
+
+A face may be updated before it is mounted: it appears in the right state.
+After `destroy()` it still knows its state, and `mount()` puts it on the page
+again, into the same element or another.
 
 ### Rules
 
@@ -181,7 +327,7 @@ Each key of `mapping` names what a metric moves:
 
 | Field | Meaning |
 |---|---|
-| `metric` | the metric code |
+| `metric` | the metric code: small Latin letters, digits, `_` and `.` |
 | `domain` | `[a, b]`: the value at `a` gives 0, at `b` gives 1; outside, it is clamped |
 | `curve` | `linear` (default), `sqrt`, `log` or `square` |
 | `range` | `[from, to]`: the part of 0…1 to use |
@@ -192,6 +338,15 @@ Each key of `mapping` names what a metric moves:
 Write the domain in the direction you mean: `[0, 5]` for an error rate,
 `[90, 40]` for a quality index where lower is worse. (`invert: true` flips the
 scale too.)
+
+A key may take a list of rules instead of one. Then several metrics speak for
+one feature, and the one that moves it furthest from calm is heard:
+
+```js
+alarm: [{ metric: "urgent_tasks", domain: [0, 3] }, { metric: "error_rate", domain: [0, 5] }],
+```
+
+Only `glasses` takes a single rule: its values have no order.
 
 `checkMapping` throws a `MappingError` for an unknown key, curve or kind of
 glasses, with a hint (`unknown key "mouth"; did you mean "mouth_curve"?`), an
@@ -254,7 +409,8 @@ picks the skin and hair colours in the colour styles.
 | `sprite` | `rivet`, `bolt`, `pip` | Ready-made frames; see below. |
 
 A frame takes 3–7 ms to draw in the vector and pixel styles and under 2 ms in
-the sprite style (median on a small desktop PC, Node 20).
+the sprite style (median on an idle small desktop PC, Node 20; two to three
+times as long when the machine is busy).
 
 ### The sprite style
 
@@ -306,7 +462,19 @@ else.
   carries a whole state; a `face.event` event carries one event, for
   `face.react` (see below).
 
-Each returns `{ close() }`.
+Each returns `{ close() }`; the last two also take `onError`. They do not touch
+the face, so call `close()` and `face.destroy()` together when the page part
+goes away.
+
+Behind a hidden tab or a lost connection a stream falls behind and then
+catches up at once:
+
+- A state is whole, so only the newest matters. The face moves straight to it,
+  it does not replay what it missed.
+- Events are news only while they are fresh. Send `at` with every event: those
+  older than `stale` (a minute by default) are dropped. If your server repeats
+  missed events right after a reconnect, you may also skip events for the first
+  seconds after the stream opens.
 
 ## Reactions to events
 
@@ -421,7 +589,8 @@ redraw only the eyes, the brows and the mouth; Pixel draws the whole face, so
 think twice before you bring dozens of large Pixel faces to life. Sprite swaps
 frames: eyes shut, a glance, a yawn.
 
-`examples/life.html` shows it, with sliders for tiredness and tension.
+`examples/life.html` shows it, with sliders for tiredness and tension;
+`examples/day.html` shows it together with a changing state.
 
 ## Accessibility
 
@@ -435,7 +604,7 @@ frames: eyes shut, a glance, a yawn.
 
 ```sh
 npm test                               # node:test, no dependencies
-python3 -m http.server 8000            # then open /examples/gallery.html or life.html
+python3 -m http.server 8000            # then open /examples/gallery.html, life.html or day.html
 node examples/sheets.mjs /tmp/sheets   # the README pictures as HTML pages
 ```
 
