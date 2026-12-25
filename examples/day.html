@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chernoff faces: a day</title>
+<style>
+  body { margin: 0 auto; max-width: 960px; padding: 32px 20px; font: 16px/1.5 system-ui, sans-serif; color: #1f2328; background: #fff; }
+  h1 { font-size: 24px; margin: 0 0 8px; }
+  p { max-width: 65ch; margin: 0 0 20px; }
+  form { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; margin-bottom: 24px; }
+  button { min-width: 5em; }
+  input[type="range"] { flex: 1 1 200px; }
+  output { min-width: 5em; font-weight: 600; font-variant-numeric: tabular-nums; }
+  main { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 24px; align-items: start; }
+  .face { aspect-ratio: 6 / 7; }
+  table { border-collapse: collapse; width: 100%; }
+  td { padding: 5px 0; border-bottom: 1px solid #d1d9e0; }
+  td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.main td { font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>A day of one project</h1>
+<p>Nine states of a made-up day, one after another. The metrics in bold are the ones that make the face what it is now.</p>
+<form>
+  <button type="button" name="play">Play</button>
+  <input type="range" name="at" min="0" step="1" value="0" aria-label="Time of day">
+  <output name="time"></output>
+</form>
+<main>
+  <div class="face" id="man"></div>
+  <div class="face" id="woman"></div>
+  <table><tbody></tbody></table>
+</main>
+<script type="module">
+  import { Face } from "../src/index.js";
+  import { DAY, MAPPING, UNITS } from "./day.js";
+
+  const STEP_MS = 2200; // a change takes 900 ms, the rest is for looking
+  const form = document.forms[0];
+  const faces = [["man", { gender: "male", seed: 5 }], ["woman", { gender: "female", seed: 2 }]].map(([id, look]) =>
+    new Face({ mapping: MAPPING, look, life: true, label: `The ${id}` }).mount(document.getElementById(id)),
+  );
+  form.at.max = DAY.length - 1;
+
+  function show(i) {
+    const [time, metrics, main] = DAY[i];
+    form.at.value = i;
+    form.at.setAttribute("aria-valuetext", time);
+    form.time.value = time;
+    faces.forEach((face) => face.update(metrics));
+    document.querySelector("tbody").replaceChildren(
+      ...Object.entries(metrics).map(([code, value]) => {
+        const row = document.createElement("tr");
+        row.classList.toggle("main", main.includes(code));
+        for (const text of [code, `${value}${UNITS[code] ?? ""}`]) row.insertCell().textContent = text;
+        return row;
+      }),
+    );
+  }
+
+  let timer = 0;
+  function stop() {
+    clearInterval(timer);
+    timer = 0;
+    form.play.textContent = "Play";
+  }
+  form.play.addEventListener("click", () => {
+    if (timer) return stop();
+    form.play.textContent = "Pause";
+    if (form.at.valueAsNumber === DAY.length - 1) show(0);
+    timer = setInterval(() => {
+      show(form.at.valueAsNumber + 1);
+      if (form.at.valueAsNumber === DAY.length - 1) stop();
+    }, STEP_MS);
+  });
+  form.at.addEventListener("input", () => {
+    stop();
+    show(form.at.valueAsNumber);
+  });
+  form.addEventListener("submit", (e) => e.preventDefault());
+  show(0);
+  document.body.dataset.ready = "1";
+</script>
+</body>
+</html>

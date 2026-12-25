@@ -5,7 +5,7 @@
 
 import { FEATURE_PARAMS } from "./geometry.js";
 import { feeling, Life, lifeSettings } from "./life.js";
-import { apply, checkMapping, drivers, metricIndex, smooth } from "./mapping.js";
+import { allRules, apply, checkMapping, drivers, metricIndex, smooth } from "./mapping.js";
 import { appearance, normalize } from "./params.js";
 import { Damper, reactionOffsets, reactionSettings } from "./reactions.js";
 import { renderer as byName } from "./renderers.js";
@@ -15,6 +15,12 @@ import { easings, transition } from "./transition.js";
 // A renderer that can only draw the whole face draws its life at this pace at most.
 const WHOLE_FRAME_MS = 45;
 const SVG_NS = "http://www.w3.org/2000/svg";
+
+/** Whether a metric says anything: a number, a word for the glasses, or a level. */
+function hasValue({ value, level }) {
+  if (typeof value === "number") return Number.isFinite(value);
+  return (value ?? level ?? null) !== null;
+}
 
 /** Draws one parameter set to an SVG string (no DOM needed: tests and servers). */
 export function renderToString(renderer, params, look = {}, { title } = {}) {
@@ -47,7 +53,8 @@ export class Face {
     this.look = appearance(look);
     this.params = normalize(params);
     this.target = this.params;
-    this.metrics = new Map();
+    this.metrics = new Map(); // the last known values
+    this.absent = new Set(); // metrics whose last value did not come
     this.tooltips = Boolean(tooltips);
     this.transitionMs = transitionMs;
     this.label = label;
@@ -88,12 +95,29 @@ export class Face {
 
   /**
    * New metrics: the face moves to the state they mean. A state may carry
-   * only some metrics; the others keep their last values.
+   * only some metrics; the others keep their last values. So does a metric
+   * that comes without a value: the face holds what it knew, and missing()
+   * names the metric.
    */
   update(metrics) {
-    for (const [code, m] of metricIndex(metrics)) this.metrics.set(code, m);
+    for (const [code, m] of metricIndex(metrics)) {
+      if (hasValue(m)) {
+        this.metrics.set(code, m);
+        this.absent.delete(code);
+      } else this.absent.add(code);
+    }
     const next = normalize({ ...this.target, ...smooth(this.mapping, this.target, apply(this.mapping, this.metrics)) });
     this.set(next);
+  }
+
+  /**
+   * The metrics of the mapping the face knows nothing of now: they never
+   * came, or came without a value last time. While the list is not empty the
+   * face is not the whole truth, and the page should say so.
+   */
+  missing() {
+    const codes = new Set(allRules(this.mapping).map(([, rule]) => rule.metric));
+    return [...codes].filter((code) => this.absent.has(code) || !this.metrics.has(code));
   }
 
   /** Moves to a parameter set (partial is fine); `immediate` skips the transition. */
@@ -200,13 +224,13 @@ export class Face {
   /**
    * Which metrics drive a feature, with their values: what a tooltip says.
    * One entry per rule: `key` is what the rule moves (an expression or a
-   * parameter), `code` its metric.
+   * parameter), `code` its metric. A metric that is missing now has no value
+   * here, whatever the face still holds.
    */
   explain(feature) {
     const keys = new Set((FEATURE_PARAMS[feature] ?? []).flatMap((param) => drivers(this.mapping, param)));
-    return [...keys].map((key) => {
-      const code = this.mapping[key].metric;
-      const m = this.metrics.get(code);
+    return [...keys].flatMap((key) => [this.mapping[key]].flat().map((rule) => [key, rule.metric])).map(([key, code]) => {
+      const m = this.absent.has(code) ? { label: this.metrics.get(code)?.label } : this.metrics.get(code);
       return { key, code, label: m?.label ?? code, value: m?.value, unit: m?.unit, level: m?.level };
     });
   }

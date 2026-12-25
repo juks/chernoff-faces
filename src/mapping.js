@@ -14,6 +14,9 @@
 // The metric's value at `a` gives 0, at `b` gives 1 — write the domain in the
 // direction you mean: [0, 5] for an error rate, [90, 40] for a quality index
 // where low is bad.
+//
+// A key may take a list of rules instead of one: several metrics speak for one
+// feature, and the one that moves it furthest is heard.
 
 import { clamp01, GLASSES, MAX_ACNE, MAX_GLASSES_VALUES, PARAM_NAMES, PARAMS } from "./params.js";
 
@@ -84,10 +87,19 @@ function hint(name, known) {
   return best && best[1] <= Math.max(2, name.length / 3) ? `; did you mean "${best[0]}"?` : `; known: ${known.join(", ")}`;
 }
 
+/** The rules of a mapping as [key, rule] pairs; a list of rules gives a pair each. */
+export function allRules(mapping) {
+  return Object.entries(mapping).flatMap(([key, given]) => [given].flat().map((rule) => [key, rule]));
+}
+
 /** Checks a mapping and returns it frozen; throws MappingError on a bad rule. */
 export function checkMapping(mapping = {}) {
-  for (const [key, rule] of Object.entries(mapping)) {
+  for (const [key, given] of Object.entries(mapping)) {
     if (!KEYS.includes(key)) throw new MappingError(`unknown key "${key}"${hint(key, KEYS)}`);
+    if (Array.isArray(given) && given.length === 0) throw new MappingError(`${key}: the list of rules is empty`);
+    if (Array.isArray(given) && key === "glasses") throw new MappingError("glasses: one rule only, its values have no order");
+  }
+  for (const [key, rule] of allRules(mapping)) {
     if (!rule || typeof rule.metric !== "string" || rule.metric === "") {
       throw new MappingError(`${key}: a rule needs a metric code`);
     }
@@ -159,20 +171,21 @@ export function apply(mapping, metrics) {
   const out = {};
   const shift = {};
   const muted = mutes(mapping, index);
-  for (const [key, rule] of Object.entries(mapping)) {
-    const metric = index.get(rule.metric);
-    if (!metric) continue;
+  for (const [key, given] of Object.entries(mapping)) {
     if (key === "glasses") {
-      const value = String(metric.level ?? metric.value);
-      if (value in rule.values) out.glasses = rule.values[value];
+      const metric = index.get(given.metric);
+      const value = String(metric?.level ?? metric?.value);
+      if (metric && value in given.values) out.glasses = given.values[value];
       continue;
     }
-    if (metric.value === null || metric.value === undefined || !Number.isFinite(Number(metric.value))) continue;
+    const rules = [given].flat();
     if (key === "acne") {
-      out.acne = Math.round(scale({ ...rule, range: [0, 1] }, metric.value) * (rule.max ?? MAX_ACNE));
+      const spots = rules.map((rule) => [rule, reading({ ...rule, range: [0, 1] }, index)]).filter(([, t]) => t !== null);
+      if (spots.length > 0) out.acne = Math.max(...spots.map(([rule, t]) => Math.round(t * (rule.max ?? MAX_ACNE))));
       continue;
     }
-    const t = scale(rule, metric.value);
+    const t = furthest(rules.map((rule) => reading(rule, index)), EFFECTS[key]?.rest ?? PARAMS[key].neutral);
+    if (t === null) continue;
     if (key in EFFECTS) {
       const k = t > EFFECTS[key].rest ? 1 - (muted[key] ?? 0) : 1;
       for (const [param, d] of Object.entries(offsets(EFFECTS[key], t))) shift[param] = (shift[param] ?? 0) + k * d;
@@ -186,14 +199,26 @@ export function apply(mapping, metrics) {
   return out;
 }
 
+/** What a rule makes of its metric now, 0…1; null without a number. */
+function reading(rule, index) {
+  const value = index.get(rule.metric)?.value;
+  if (value === undefined || value === null || !Number.isFinite(Number(value))) return null;
+  return scale(rule, value);
+}
+
+/** The reading furthest from rest; the first of equals. */
+function furthest(readings, rest) {
+  return readings.reduce((best, t) => (t !== null && (best === null || Math.abs(t - rest) > Math.abs(best - rest)) ? t : best), null);
+}
+
 /** How much of an expression's glad half others take away: all of it when they are half way. */
 function mutes(mapping, index) {
   const out = {};
-  for (const [key, rule] of Object.entries(mapping)) {
+  for (const [key, rule] of allRules(mapping)) {
     const target = EFFECTS[key]?.mutes;
-    const value = target && index.get(rule.metric)?.value;
-    if (value === undefined || value === null || !Number.isFinite(Number(value))) continue;
-    out[target] = Math.max(out[target] ?? 0, Math.min(1, 2 * scale(rule, value)));
+    const t = target ? reading(rule, index) : null;
+    if (t === null) continue;
+    out[target] = Math.max(out[target] ?? 0, Math.min(1, 2 * t));
   }
   return out;
 }
@@ -207,7 +232,7 @@ export function drivers(mapping, param) {
 export function smooth(mapping, last, next) {
   const out = { ...next };
   for (const [param, value] of Object.entries(next)) {
-    const k = Math.max(0, ...drivers(mapping, param).map((key) => mapping[key].smoothing ?? 0));
+    const k = Math.max(0, ...drivers(mapping, param).flatMap((key) => [mapping[key]].flat().map((rule) => rule.smoothing ?? 0)));
     if (k > 0 && typeof value === "number" && typeof last?.[param] === "number") {
       out[param] = last[param] + (1 - k) * (value - last[param]);
     }
@@ -217,5 +242,5 @@ export function smooth(mapping, last, next) {
 
 /** Which metrics stand behind a parameter (for the tooltips). */
 export function sources(mapping, param) {
-  return [...new Set(drivers(mapping, param).map((key) => mapping[key].metric))];
+  return [...new Set(drivers(mapping, param).flatMap((key) => [mapping[key]].flat().map((rule) => rule.metric)))];
 }
