@@ -241,7 +241,7 @@ follows a project board, a quality index and the health of the site:
 mapping: {
   mood: { metric: "quality_index", domain: [55, 85] },
   tiredness: { metric: "open_tasks", domain: [250, 600], curve: "sqrt" },
-  anger: { metric: "high_in_progress", domain: [10, 30] },
+  anger: { metric: "in_progress", domain: [40, 120] },
   alarm: [
     { metric: "urgent", domain: [0, 3] },             // urgent tasks, or
     { metric: "errors_percent", domain: [0.5, 3] },   // failing requests
