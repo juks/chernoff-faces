@@ -247,15 +247,15 @@ mapping: {
     { metric: "errors_percent", domain: [0.5, 3] },   // failing requests
   ],
   neglect: { metric: "deploy_hours", domain: [12, 96] },
-  face_width: { metric: "page_p95", domain: [0.3, 2], range: [0.5, 1], curve: "sqrt" },
+  face_width: { metric: "page_p99", domain: [0.3, 2], range: [0.5, 1], curve: "sqrt" },
   hair_messy: { metric: "pickup", domain: [0, 60] },
   acne: { metric: "open_bugs", domain: [100, 300], max: 8 },
-  glasses: { metric: "quality_index", values: { ok: null, warn: "light", crit: "dark" } },
+  glasses: { metric: "ready_to_deploy", values: { ok: null, warn: "light", crit: "dark" } },
 }
 ```
 
-- One metric may drive several features: `quality_index` moves the mouth and
-  puts on the glasses.
+- One metric may drive several features, but a feature that repeats another
+  tells nothing new: here every feature has numbers of its own.
 - One feature may listen to several metrics: `alarm` takes a list.
 - `range: [0.5, 1]` starts from the neutral width: a fast site gives an
   ordinary face, a slow one a wide face.
