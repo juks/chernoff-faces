@@ -25,6 +25,7 @@ export const FEATURE_PARAMS = Object.freeze({
   beard: ["beard"],
   glasses: ["glasses"],
   acne: ["acne"],
+  bruises: ["bruises"],
 });
 
 const TAU = Math.PI * 2;
@@ -307,7 +308,9 @@ export function layout(p, look) {
   const mouthY = child ? cy + 22 : cy + 27;
   const mouthW = (child ? 7 : 8.5) + 7 * p.mouth_width;
   const top = cy - ryTop;
-  return { child, female, cx, cy, rx, ryTop, ryBottom, square, eyeY, eyeDx, eyeRx, eyeRy, noseY, mouthY, mouthW, top };
+  // The side that was hit first; the plaster goes on the other cheek.
+  const hurt = rng(look.seed * 521 + 3)() < 0.5 ? -1 : 1;
+  return { child, female, cx, cy, rx, ryTop, ryBottom, square, eyeY, eyeDx, eyeRx, eyeRy, noseY, mouthY, mouthW, top, hurt };
 }
 
 /** Half the width of the head at height y (0 above the crown or below the chin). */
@@ -598,7 +601,7 @@ function eyes(L, p) {
     const ex = L.cx + side * L.eyeDx;
     const ey = L.eyeY;
     const rx = L.eyeRx;
-    const ry = L.eyeRy;
+    const ry = Math.max(0.35, L.eyeRy * (1 - swelling(L, p, side)));
     const id = `eye${side < 0 ? "L" : "R"}`;
     // An almond: the upper lid arches more than the lower.
     const upper = quad([ex - rx, ey], [ex, ey - 2 * ry], [ex + rx, ey]);
@@ -864,6 +867,85 @@ function acne(L, p, look) {
   return out;
 }
 
+// ---- Marks of a beating ---------------------------------------------------
+//
+// `bruises` grows in steps that overlap, so every value differs from the next
+// and nothing pops: a black eye that darkens, a crossed plaster on the other
+// cheek, the second black eye while the first swells, a plaster on the
+// forehead. A child's face never gets a black eye, only the plasters.
+
+/** How black the eye on this side is, 0…1. */
+function blackEye(L, p, side) {
+  if (L.child) return 0;
+  return side === L.hurt ? smoothstep(-0.12, 0.6, p.bruises) * (p.bruises > 0 ? 1 : 0) : 0.85 * smoothstep(0.48, 0.95, p.bruises);
+}
+
+/** How far the lids of the eye on this side have swollen shut, 0…0.6. */
+function swelling(L, p, side) {
+  return L.child || side !== L.hurt ? 0 : 0.6 * smoothstep(0.4, 1, p.bruises);
+}
+
+function blackEyes(L, p) {
+  const out = [];
+  for (const side of [-1, 1]) {
+    const k = blackEye(L, p, side);
+    if (k <= 0.01) continue;
+    const ex = L.cx + side * L.eyeDx;
+    const ey = L.eyeY;
+    const rx = L.eyeRx + 1.5 + 2 * k;
+    const low = 7 + 4.5 * k;
+    // A yellowing edge all round the eye, and the dark of it below, where
+    // blood settles: it shows under a pair of glasses too.
+    const edge = [...ellipse(ex, ey + 1, rx + 1.2, 5.5 + 2.5 * k, 14, Math.PI, TAU), ...ellipse(ex, ey + 1, rx + 1.2, low + 1.2, 14, 0, Math.PI).slice(1, -1)];
+    const core = [...quad([ex - rx, ey - 0.5], [ex, ey + 3], [ex + rx, ey - 0.5], 10), ...ellipse(ex, ey, rx, low, 14, 0, Math.PI).slice(1, -1)];
+    out.push({ feature: "bruises", role: "bruise", kind: "fill", points: edge, closed: true, alpha: k });
+    out.push({ feature: "bruises", role: "bruise_core", kind: "fill", points: core, closed: true, alpha: k });
+    // Hatching, for the styles without colour.
+    for (let i = 0; i < 5; i++) {
+      const x = ex + (i - 2) * rx * 0.36;
+      const drop = Math.sqrt(1 - ((i - 2) * 0.36) ** 2);
+      out.push({ feature: "bruises", role: "bruise_line", kind: "stroke", points: [[x + 1.2, ey + 3.6 * drop + 1], [x - 0.6, ey + low * drop - 0.4]], closed: false, width: 0.8, alpha: k });
+    }
+  }
+  return out;
+}
+
+/** A strip of plaster: a bar with round ends. */
+function strip(x, y, angle, length, width) {
+  const r = width / 2;
+  const h = length / 2 - r;
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  const bar = [...ellipse(h, 0, r, r, 6, -Math.PI / 2, Math.PI / 2), [0, r], ...ellipse(-h, 0, r, r, 6, Math.PI / 2, (3 * Math.PI) / 2), [0, -r]];
+  return bar.map(([a, b]) => [x + a * c - b * s, y + a * s + b * c]);
+}
+
+function crossedPlaster(x, y, tilt, size, alpha) {
+  const shape = (role, kind, points, closed, width) => ({ feature: "bruises", role, kind, points, closed, width, alpha });
+  const over = tilt + Math.PI / 4;
+  const [c, s] = [Math.cos(over), Math.sin(over)];
+  const w = size * 0.29;
+  // The edges of the pad across the upper strip.
+  const seam = (d) => [[x + d * c + 0.36 * w * s, y + d * s - 0.36 * w * c], [x + d * c - 0.36 * w * s, y + d * s + 0.36 * w * c]];
+  return [
+    // `at`: a coarse style draws its own cross there.
+    { ...shape("plaster", "both", strip(x, y, tilt - Math.PI / 4, size, w), true, 1), at: [x, y] },
+    shape("plaster", "both", strip(x, y, over, size, w), true, 1),
+    shape("plaster_line", "stroke", seam(-w * 0.62), false, 0.7),
+    shape("plaster_line", "stroke", seam(w * 0.62), false, 0.7),
+  ];
+}
+
+function plasters(L, p) {
+  const out = [];
+  const cheek = smoothstep(0.24, 0.36, p.bruises);
+  const forehead = smoothstep(0.7, 0.82, p.bruises);
+  const size = L.child ? 13.5 : 16;
+  if (cheek > 0) out.push(...crossedPlaster(L.cx - L.hurt * (L.eyeDx + 2.5), L.eyeY + (L.child ? 15 : 20), -0.16 * L.hurt, size, cheek));
+  if (forehead > 0) out.push(...crossedPlaster(L.cx + L.hurt * 7, L.eyeY - (L.child ? 20 : 21), 0.2 * L.hurt, size, forehead));
+  return out;
+}
+
 /**
  * The shapes of a face in three layers, from back to front. The middle one
  * holds all that life moves (life.js): the eyes, the brows, the nose between
@@ -880,11 +962,12 @@ export function layers(p, look, state = p) {
       ...ears(L),
       { feature: "face", role: "skin", kind: "both", points: head, closed: true, width: 1.8, id: "head" },
       ...cheeks(L, state),
+      ...blackEyes(L, state),
       ...acne(L, state, look),
       ...beard(L, state, look),
     ],
     live: liveShapes(p, look),
-    front: [...hairFront(L, state, look), ...glasses(L, state)],
+    front: [...hairFront(L, state, look), ...plasters(L, state), ...glasses(L, state)],
   };
 }
 

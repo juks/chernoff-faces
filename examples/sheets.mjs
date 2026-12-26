@@ -4,8 +4,8 @@
 //
 //   node examples/sheets.mjs <out-dir>
 //
-// writes title.html, characters.html, day-man.html, day-woman.html and
-// states-duotone.html; the PNGs in this folder are screenshots of their
+// writes title.html, characters.html, day-man.html, day-woman.html,
+// states-duotone.html and bruises.html; the PNGs in this folder are screenshots of their
 // <main> at twice the pixel density.
 
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -150,4 +150,18 @@ const titleHead = `<div class="who"><span>error_rate</span></div>${RATES.map((r)
 writeFileSync(
   join(out, "title.html"),
   page(130, `<style>main { grid-template-columns: 150px repeat(6, 130px); align-items: center; } .who { display: flex; flex-direction: column; gap: 3px; padding-left: 6px; font-size: 14px; } .who b { font-weight: 600; } .who span { color: #57606a; font-size: 13px; } .rate { text-align: center; font-size: 14px; font-weight: 600; padding: 2px 0; }</style><main>${titleHead}${titleRows.join("")}</main>`),
+);
+
+// ---- Bruises: incidents of a week -------------------------------------------
+
+const hits = checkMapping({ bruises: { metric: "incidents_week", domain: [0, 5] } });
+const HIT = [["Man", "man", "line", "clean"], ["Man", "man", "color", "warm"], ["Rivet, an engineer", null, "sprite", "rivet"], ["Boy: plasters only", "boy", "line", "clean"]];
+const hitRows = HIT.map(([who, character, style, variant]) => {
+  const faces = [0, 1, 2, 3, 4, 5].map((n) => `<figure>${renderToString(renderer(style, variant), { ...neutral(), ...apply(hits, { incidents_week: n }) }, looks[character] ?? {}, { title: `${who}, ${n} incidents` })}</figure>`);
+  return `<div class="who"><b>${who}</b><span>${capital(style)} · ${variant}</span></div>${faces.join("")}`;
+});
+const hitHead = `<div class="who"><span>incidents_week</span></div>${[0, 1, 2, 3, 4, 5].map((n) => `<div class="rate">${n}</div>`).join("")}`;
+writeFileSync(
+  join(out, "bruises.html"),
+  page(130, `<style>main { grid-template-columns: 150px repeat(6, 130px); align-items: center; } .who { display: flex; flex-direction: column; gap: 3px; padding-left: 6px; font-size: 14px; } .who b { font-weight: 600; } .who span { color: #57606a; font-size: 13px; } .rate { text-align: center; font-size: 14px; font-weight: 600; padding: 2px 0; }</style><main>${hitHead}${hitRows.join("")}</main>`),
 );

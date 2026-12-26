@@ -328,3 +328,78 @@ test("a stub renderer is enough for the core", () => {
   assert.equal(seen[0].mouth_curve, 1);
   for (const name of Object.keys(PARAMS)) assert.ok(name in seen[0]);
 });
+
+// ---- Marks of a beating ---------------------------------------------------
+
+const MAN = { gender: "male", age: "adult", seed: 5 };
+const beaten = (bruises, look = MAN, extra = {}) => shapes(normalize({ bruises, ...extra }), look).filter((s) => s.feature === "bruises");
+const count = (list, role) => list.filter((s) => s.role === role).length;
+
+test("bruises follow incidents of a week, or days without one", () => {
+  const week = checkMapping({ bruises: { metric: "incidents_week", domain: [0, 5] } });
+  assert.deepEqual([0, 2, 5, 9].map((n) => apply(week, { incidents_week: n }).bruises), [0, 0.4, 1, 1]);
+  const days = checkMapping({ bruises: { metric: "days_without_incident", domain: [14, 0] } });
+  assert.deepEqual([30, 14, 7, 0].map((n) => apply(days, { days_without_incident: n }).bruises), [0, 0, 0.5, 1]);
+});
+
+test("bruises add up: one black eye, a plaster, the second eye, the second plaster", () => {
+  assert.deepEqual(beaten(0), []);
+  const steps = [0.1, 0.4, 0.65, 1].map((b) => beaten(b)).map((l) => [count(l, "bruise_core"), count(l, "plaster") / 2]);
+  assert.deepEqual(steps, [[1, 0], [1, 1], [2, 1], [2, 2]]);
+  // The first eye only gets darker.
+  const dark = [0.05, 0.1, 0.2, 0.4, 0.6].map((b) => beaten(b).find((s) => s.role === "bruise_core").alpha);
+  assert.deepEqual(dark, [...dark].sort((a, b) => a - b));
+  assert.equal(new Set(dark).size, dark.length);
+});
+
+test("a plaster is on the cheek that was not hit, clear of the black eye", () => {
+  for (let seed = 1; seed <= 12; seed++) {
+    const l = beaten(0.4, { ...MAN, seed });
+    const eye = l.find((s) => s.role === "bruise_core").points;
+    const strip = l.find((s) => s.role === "plaster").points;
+    assert.ok(eye[0][0] < 60 !== strip[0][0] < 60, `seed ${seed}`);
+    const all = beaten(1, { ...MAN, seed });
+    const low = Math.max(...all.filter((s) => s.role === "bruise_core").flatMap((s) => s.points.map(([, y]) => y)));
+    assert.ok(Math.min(...strip.map(([, y]) => y)) > low - 2, `seed ${seed}`);
+  }
+});
+
+test("a child gets plasters, never a black eye or a swollen one", () => {
+  for (const gender of ["male", "female"]) {
+    for (let seed = 1; seed <= 6; seed++) {
+      const look = { gender, age: "child", seed };
+      for (const b of [0.1, 0.3, 0.5, 0.8, 1]) {
+        const l = beaten(b, look);
+        assert.ok(l.every((s) => s.role.startsWith("plaster")), `${gender} ${seed} at ${b}`);
+      }
+      assert.equal(count(beaten(1, look), "plaster"), 4);
+      const eyes = (b) => shapes(normalize({ bruises: b }), look).filter((s) => s.feature === "eyes");
+      assert.deepEqual(eyes(1), eyes(0));
+    }
+  }
+  // Pip, the young courier, too: no marks around the eyes, at any mood.
+  const pip = renderer("sprite", "pip");
+  for (const mouth_curve of [0, 0.5, 1]) {
+    for (const bruises of [0, 0.1, 0.5, 1]) {
+      const { body } = pip.render(normalize({ bruises, mouth_curve, fatigue: 1 - mouth_curve, brow_knit: 1 - mouth_curve }), {});
+      assert.ok(!/#6f4a8c|#8a6aa0|#a8848f/.test(body), `pip at ${bruises}, mood ${mouth_curve}`);
+    }
+  }
+});
+
+test("a black eye shows below dark glasses", () => {
+  const l = shapes(normalize({ bruises: 0.4, glasses: "dark" }), MAN);
+  const bottom = (role) => Math.max(...l.filter((s) => s.role === role).flatMap((s) => s.points.map(([, y]) => y)));
+  assert.ok(bottom("bruise_core") > bottom("glass_dark") + 2);
+});
+
+test("every style shows every step of bruises", () => {
+  for (const style of STYLES) {
+    for (const variant of renderer(style).variants) {
+      const r = renderer(style, variant);
+      // Clip ids differ from render to render.
+      const draw = (bruises) => renderToString(r, normalize({ bruises }), MAN).replace(/cf\d+/g, "");
+      assert.equal(new Set([0, 0.25, 0.4, 0.65, 1].map(draw)).size, variant === "pip" ? 3 : 5, `${style} ${variant}`);
+    }
+  }
+});

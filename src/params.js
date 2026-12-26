@@ -21,6 +21,7 @@ export const PARAMS = Object.freeze({
   hair: { neutral: 0.3, doc: "length of the hair (adult male only; others keep their own)" },
   hair_messy: { neutral: 0, doc: "how tousled the hair is: 0 neat, 1 a mess of tufts and stray hairs (any face)" },
   beard: { neutral: 0, doc: "beard from stubble to full (adult male only)" },
+  bruises: { neutral: 0, doc: "marks of a beating: black eyes (adults only) and crossed plasters, 0 none, 1 battered" },
 });
 
 /** Discrete switches: glasses (one of at most five kinds) and acne (a count). */
