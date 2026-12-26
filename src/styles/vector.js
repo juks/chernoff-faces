@@ -86,6 +86,16 @@ function lineStyle(variant) {
         return { fill: v.ink, opacity: 0.12 };
       case "acne":
         return { fill: "none", edge: v.ink, width: 0.6 };
+      case "bruise":
+        return { fill: v.ink, opacity: 0.1 };
+      case "bruise_core":
+        return { fill: v.ink, opacity: 0.3 };
+      case "bruise_line":
+        return { stroke: v.ink, width: Math.min(0.9, w), opacity: 0.6 };
+      case "plaster":
+        return { fill: v.paper, stroke: v.ink, width: w };
+      case "plaster_line":
+        return { stroke: v.ink, width: w, opacity: 0.7 };
       case "ink_soft":
       case "bag":
         return { stroke: v.ink, width: w * 0.9, opacity: 0.75 };
@@ -161,6 +171,16 @@ function colorStyle(variant, look) {
         return { fill: v.blush, opacity: 0.55 };
       case "acne":
         return { fill: "#d9534f" };
+      case "bruise":
+        return { fill: v.duo ?? "#8f8a3c", opacity: v.duo ? 0.22 : 0.4 };
+      case "bruise_core":
+        return { fill: v.duo ?? "#5a3372", opacity: v.duo ? 0.6 : 0.62 };
+      case "bruise_line":
+        return null;
+      case "plaster":
+        return { fill: v.duo ? "#ffffff" : "#fbe3bd", stroke: v.duo ? v.ink : "#a9774a", width: w * 0.8 };
+      case "plaster_line":
+        return { stroke: v.duo ? v.ink : "#a9774a", width: w, opacity: 0.8 };
       case "bag":
         return { stroke: "#8a6a5a", width: w, opacity: 0.6 };
       case "ink_soft":
@@ -210,6 +230,10 @@ function sketchShade(s, v) {
       return 0.85;
     case "blush":
       return v.shade;
+    case "bruise":
+      return v.shade * 0.7;
+    case "bruise_core":
+      return v.shade * 1.8;
     case "beard_mass":
       return v.shade * 1.2 * Math.min(1, Math.max(0, ((s.weight ?? 1) - 0.25) / 0.6));
     default:
@@ -224,7 +248,7 @@ function sketchShapes(list, v, look, from) {
   list.forEach((s, k) => {
     const seed = look.seed * 1009 + (from + k) * 17;
     const fill = sketchShade(s, v);
-    const base = s.role === "skin" || s.role === "eye_white" || s.role === "cloth";
+    const base = s.role === "skin" || s.role === "eye_white" || s.role === "cloth" || s.role === "plaster";
     if (s.role === "hair") out.push({ ...s, kind: "fill", sketch: { fill: "#ffffff", opacity: 1 } });
     if (s.role === "beard_mass") {
       const k = Math.min(1, Math.max(0, ((s.weight ?? 1) - 0.28) / 0.2));

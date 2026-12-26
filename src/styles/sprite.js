@@ -43,10 +43,13 @@ export function frameState(shown, state = shown) {
   else if (p.brow_slope < 0.3 && p.brow_knit > 0.5) reaction = "anger";
   else if (p.eye_open < 0.3 && p.brow_slope > 0.6) reaction = "pain";
   if (shown.mouth_open - state.mouth_open > 0.3) reaction = "yawn";
-  const out = { gaze, level, reaction, glasses: p.glasses, acne: Math.min(6, p.acne) };
+  const out = { gaze, level, reaction, glasses: p.glasses, acne: Math.min(6, p.acne), bruises: beaten(p.bruises) };
   if (shown.eye_open < 0.4 * state.eye_open) out.shut = true;
   return out;
 }
+
+/** Marks of a beating by steps: a black eye, a crossed plaster, the second eye, the second plaster. */
+const beaten = (b) => [0.08, 0.3, 0.6, 0.78].filter((from) => b >= from).length;
 
 const gx = { left: -3, ahead: 0, right: 3 };
 
@@ -54,6 +57,12 @@ const gx = { left: -3, ahead: 0, right: 3 };
 function humanFace(s, c, opts) {
   const out = [];
   const eyeY = opts.eyeY;
+  // Black eyes lie under the eyes; a young face gets none.
+  for (const side of opts.young ? [] : [1, -1].slice(0, s.bruises >= 3 ? 2 : s.bruises >= 1 ? 1 : 0)) {
+    const dark = s.bruises >= 2 && side === 1 ? "bruise" : "bruise_light";
+    out.push({ role: dark, kind: "fill", closed: true, points: rect(60 + side * 17 - 10, eyeY - 4, 20, 12) });
+    out.push({ role: dark, kind: "fill", closed: true, points: rect(60 + side * 17 - 7, eyeY + 7, 14, 5) });
+  }
   const shut = s.shut || s.reaction === "yawn" || s.reaction === "pain" || (s.reaction === "laugh" && s.level >= 3);
   for (const side of [-1, 1]) {
     const ex = 60 + side * 17;
@@ -86,13 +95,24 @@ function humanFace(s, c, opts) {
   return out;
 }
 
-// Wellbeing marks, our own: a sweat drop, then a plaster, then a bruise.
-function wear(s, c, cx = 60) {
+const CELL = VIEW.width / COLS;
+
+/** A cross of plaster, five cells of the sheet. */
+function cross(x, y) {
+  const [col, row] = [x, y].map((v) => Math.floor(v / CELL));
+  return [[0, 0], [-1, -1], [1, 1], [1, -1], [-1, 1]].map(([dx, dy]) => ({ role: "plaster", kind: "fill", closed: true, points: rect((col + dx) * CELL, (row + dy) * CELL, CELL, CELL) }));
+}
+
+const crosses = (s, cheek, head) => [...(s.bruises >= 2 ? cross(...cheek) : []), ...(s.bruises >= 4 ? cross(...head) : [])];
+
+// Wellbeing marks, our own: a sweat drop, then a plaster, then a bruise (not
+// on a young face).
+function wear(s, { cx = 60, young = false } = {}) {
   const out = [];
   if (s.level <= 3) out.push({ role: "sweat", kind: "fill", closed: true, points: [[cx + 31, 50], [cx + 35, 58], [cx + 31, 62], [cx + 27, 58]] });
   if (s.level <= 2) out.push({ role: "bag", kind: "stroke", width: 2.4, closed: false, points: [[cx - 25, 62], [cx - 11, 63]] }, { role: "bag", kind: "stroke", width: 2.4, closed: false, points: [[cx + 11, 63], [cx + 25, 62]] });
-  if (s.level <= 1) out.push({ role: "plaster", kind: "both", width: 1.5, closed: true, points: [[cx - 32, 80], [cx - 18, 74], [cx - 15, 80], [cx - 29, 86]] });
-  if (s.level === 0) out.push({ role: "bruise", kind: "fill", closed: true, points: oval(cx + 22, 74, 7, 5) });
+  if (s.level <= 1 && s.bruises < 2) out.push({ role: "plaster", kind: "both", width: 1.5, closed: true, points: [[cx - 32, 80], [cx - 18, 74], [cx - 15, 80], [cx - 29, 86]] });
+  if (s.level === 0 && !young) out.push({ role: "bruise", kind: "fill", closed: true, points: oval(cx + 22, 74, 7, 5) });
   return out;
 }
 
@@ -127,6 +147,7 @@ function rivet(s) {
     { role: "hat_band", kind: "fill", closed: true, points: rect(54, 10, 12, 30) },
     { role: "hat_dark", kind: "fill", closed: true, points: rect(18, 40, 84, 5) },
     ...wear(s),
+    ...crosses(s, [36, 80], [40, 26]),
     ...glassesLayer(s, eyeY),
     ...spots(s),
   ];
@@ -135,6 +156,7 @@ function rivet(s) {
 // Bolt: a service robot with a visor; its "eyes" are two lamps behind it.
 function bolt(s) {
   const eyeY = 54;
+  // A beaten robot: a crack over one lamp, tape, then the lamp goes dim.
   const lamp = s.reaction === "anger" ? "lamp_hot" : s.level <= 1 ? "lamp_low" : "lamp";
   const lampH = s.shut || s.reaction === "pain" || s.reaction === "yawn" ? 2 : s.reaction === "laugh" ? 4 : 8;
   const out = [
@@ -148,7 +170,7 @@ function bolt(s) {
     { role: "visor", kind: "fill", closed: true, points: rect(30, eyeY - 12, 60, 24) },
   ];
   for (const side of [-1, 1]) {
-    out.push({ role: lamp, kind: "fill", closed: true, points: rect(60 + side * 15 - 5 + gx[s.gaze] * 1.5, eyeY - lampH / 2, 10, lampH) });
+    out.push({ role: s.bruises >= 3 && side === 1 ? "lamp_low" : lamp, kind: "fill", closed: true, points: rect(60 + side * 15 - 5 + gx[s.gaze] * 1.5, eyeY - lampH / 2, 10, lampH) });
   }
   // The mouth is a row of lit segments in a dark slot: wellbeing bends the
   // row, laughter opens it, pain breaks it into a zigzag, anger lights it hot.
@@ -163,6 +185,8 @@ function bolt(s) {
     if (s.reaction === "pain") lift = i % 2 ? 3 : -3;
     out.push({ role: segment, kind: "fill", closed: true, points: rect(x, 91 - lift - tall / 2, 7, tall) });
   }
+  if (s.bruises >= 1) out.push({ role: "crack", kind: "stroke", width: 2, closed: false, points: [[72, eyeY - 12], [78, eyeY - 4], [74, eyeY + 2], [82, eyeY + 12]] });
+  out.push(...crosses(s, [30, 74], [86, 32]));
   if (s.level <= 2) out.push({ role: "rust", kind: "fill", closed: true, points: oval(86, 72, 6, 4) });
   if (s.level <= 1) out.push({ role: "crack", kind: "stroke", width: 2, closed: false, points: [[34, 24], [40, 34], [36, 40], [42, 46]] });
   if (s.level === 0) out.push({ role: "smoke", kind: "fill", closed: true, points: oval(96, 14, 7, 5) });
@@ -179,11 +203,12 @@ function pip(s) {
     { role: "ear", kind: "fill", closed: true, points: oval(94, 66, 5, 7) },
     { role: "freckle", kind: "fill", closed: true, points: oval(40, 78, 2, 2, 6) },
     { role: "freckle", kind: "fill", closed: true, points: oval(80, 78, 2, 2, 6) },
-    ...humanFace(s, null, { eyeY, mouthY: 86 }),
+    ...humanFace(s, null, { eyeY, mouthY: 86, young: true }),
     { role: "hat", kind: "fill", closed: true, points: [...arc(60, 46, 36, 30, Math.PI, Math.PI * 2), [96, 50], [24, 50]] },
     { role: "hat_dark", kind: "fill", closed: true, points: rect(22, 42, 76, 9) },
     { role: "pompom", kind: "fill", closed: true, points: oval(60, 14, 7, 6, 12) },
-    ...wear(s),
+    ...wear(s, { young: true }),
+    ...crosses(s, [38, 84], [40, 30]),
     ...glassesLayer(s, eyeY),
     ...spots(s),
   ];
@@ -192,15 +217,15 @@ function pip(s) {
 const CHARACTERS = {
   rivet: {
     build: rivet,
-    palette: { skin: "#e7b08a", skin_dark: "#c98e68", ear: "#d99c76", stubble: "#b78d6f", white: "#fbf7ef", iris: "#2f5f8a", brow: "#4a2f20", ink: "#2b1d14", mouth: "#5a2020", teeth: "#fbf7ef", hat: "#f08a24", hat_band: "#ffd166", hat_dark: "#b85f12", sweat: "#8ecae6", bag: "#a7735a", plaster: "#f2d7b6", bruise: "#7d5a94", lens_dark: "#20242b", lens_light: "#cfe8f2", spot: "#d0453f" },
+    palette: { skin: "#e7b08a", skin_dark: "#c98e68", ear: "#d99c76", stubble: "#b78d6f", white: "#fbf7ef", iris: "#2f5f8a", brow: "#4a2f20", ink: "#2b1d14", mouth: "#5a2020", teeth: "#fbf7ef", hat: "#f08a24", hat_band: "#ffd166", hat_dark: "#b85f12", sweat: "#8ecae6", bag: "#a7735a", plaster: "#fff1d6", bruise: "#6f4a8c", bruise_light: "#a8848f", lens_dark: "#20242b", lens_light: "#cfe8f2", spot: "#d0453f" },
   },
   bolt: {
     build: bolt,
-    palette: { metal: "#9aa7b4", metal_dark: "#6f7c89", bolt: "#4c5661", visor: "#1d2a33", lamp: "#4fd1c5", lamp_low: "#2c7a73", lamp_hot: "#ff7a45", grille: "#38434d", antenna: "#4c5661", rust: "#b5652e", crack: "#2b3238", smoke: "#c9cdd1", ink: "#1d2a33", lens_dark: "#0e1318", lens_light: "#cfe8f2", spot: "#b5652e" },
+    palette: { metal: "#9aa7b4", metal_dark: "#6f7c89", bolt: "#4c5661", visor: "#1d2a33", lamp: "#4fd1c5", lamp_low: "#2c7a73", lamp_hot: "#ff7a45", grille: "#38434d", antenna: "#4c5661", plaster: "#f2ead2", rust: "#b5652e", crack: "#8fa3b0", smoke: "#c9cdd1", ink: "#1d2a33", lens_dark: "#0e1318", lens_light: "#cfe8f2", spot: "#b5652e" },
   },
   pip: {
     build: pip,
-    palette: { skin: "#f3c9a6", ear: "#e7b38d", freckle: "#c98a5e", white: "#ffffff", iris: "#3a7d44", brow: "#7a4a2a", ink: "#3a2416", mouth: "#6b2a2a", teeth: "#ffffff", hat: "#3a9d5d", hat_dark: "#2a7445", pompom: "#e9f5db", scarf: "#e76f51", sweat: "#8ecae6", bag: "#c99a7a", plaster: "#f5dcc0", bruise: "#8a6aa0", lens_dark: "#20242b", lens_light: "#d7eef6", spot: "#d0453f" },
+    palette: { skin: "#f3c9a6", ear: "#e7b38d", freckle: "#c98a5e", white: "#ffffff", iris: "#3a7d44", brow: "#7a4a2a", ink: "#3a2416", mouth: "#6b2a2a", teeth: "#ffffff", hat: "#3a9d5d", hat_dark: "#2a7445", pompom: "#e9f5db", scarf: "#e76f51", sweat: "#8ecae6", bag: "#c99a7a", plaster: "#fff4e0", bruise: "#8a6aa0", lens_dark: "#20242b", lens_light: "#d7eef6", spot: "#d0453f" },
   },
 };
 
@@ -212,11 +237,11 @@ export function spriteRenderer(variant) {
     style: "sprite",
     variant: name,
     variants: Object.keys(CHARACTERS),
-    capabilities: new Set(["pupil_x", "mouth_curve", "mouth_open", "brow_knit", "brow_slope", "eye_open", "fatigue", "glasses", "acne"]),
+    capabilities: new Set(["pupil_x", "mouth_curve", "mouth_open", "brow_knit", "brow_slope", "eye_open", "fatigue", "glasses", "acne", "bruises"]),
     frameState,
     render(params, look, state) {
       const s = frameState(params, state);
-      const key = `${s.gaze}.${s.level}.${s.reaction}.${s.glasses ?? "-"}.${s.acne}${s.shut ? ".shut" : ""}`;
+      const key = `${s.gaze}.${s.level}.${s.reaction}.${s.glasses ?? "-"}.${s.acne}.${s.bruises}${s.shut ? ".shut" : ""}`;
       let body = cache.get(key);
       if (!body) {
         const list = ch.build(s);

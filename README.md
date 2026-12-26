@@ -387,8 +387,31 @@ in [`src/params.js`](src/params.js)).
 | `flush` | pale | red cheeks (colour styles) |
 | `hair_messy` | neat | tufts and stray hairs; uncombed, fluffy hair on women and girls |
 | `hair`, `beard` | short / none | long / full (adult male only) |
+| `bruises` | unhurt | battered: [black eyes and crossed plasters](#bruises) |
 
-The switches:
+### Bruises
+
+![Incidents of a week from none to five: a black eye, a plaster, the second eye, the second plaster](examples/bruises.png)
+
+`bruises` is for what has hit the project lately: incidents, outages, failed
+releases. The site may be healthy again, and the week still shows on the face.
+
+```js
+bruises: { metric: "incidents_week", domain: [0, 5] },          // more incidents, more bruises
+bruises: { metric: "days_without_incident", domain: [14, 0] },  // or: fewer quiet days, more bruises
+```
+
+| Value | What is added |
+|---|---|
+| from 0 | a black eye, faint at first, darker as the value grows |
+| 0.3 | a crossed plaster on the other cheek |
+| 0.5 | the second black eye; the first one swells |
+| 0.75 | a crossed plaster on the forehead |
+
+A child's face gets only the plasters, never a black eye. A black eye shows
+below dark glasses too. The seed of the look decides which eye is hit first.
+
+### Switches
 
 - `glasses`: `null`, or one of `light`, `dark`, `round`, `visor`, `half`.
 - `acne`: a count of spots, from 0 to 12.
@@ -429,7 +452,9 @@ Limits:
 - A small change in a metric may not change the frame.
 - Frames swap; they do not morph.
 - Hair, beard and gender come with the character.
-- Glasses and spots show only as the sheet draws them.
+- Glasses, spots and bruises show only as the sheet draws them; bruises have
+  four steps. Bolt, being a robot, gets a cracked visor and tape; Pip, being
+  young, only plasters.
 
 ### Writing a renderer
 
