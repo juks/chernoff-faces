@@ -414,8 +414,10 @@ would look like a fault of the drawing. So this is a sign for those who know the
 face: if somebody has to act at once, give the metric a loud feature too, such
 as `alarm` or `glasses`.
 
-The brow, the lens of the glasses and the black eye go with their eye. No
-expression moves these parameters, so nothing else can cause the sign. The
+The brow and the black eye go with their eye. Glasses do not: they sit straight
+and keep their size whatever the eyes do. Dark glasses hide the eyes, so only
+the brows still show `eye_shift` there; in Sprite any glasses hide both signs.
+No expression moves these parameters, so nothing else can cause the sign. The
 seed of the look decides which eye stands out. Sprite has one step. On the
 coarse grids of Pixel `eye_shift` moves an eye by a cell, while `eye_uneven` is
 hardly seen: choose `eye_shift` there.

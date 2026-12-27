@@ -19,7 +19,9 @@
   incidents of a week or days without one. Children get only the plasters.
 - `eye_shift` and `eye_uneven`: one eye a little above the other, one eye a
   little larger, for metrics where anything but zero is a critical anomaly.
-  The brow, the lens and the bruise go with their eye.
+  The brow and the bruise go with their eye.
+- Glasses sit straight and keep their size whatever the eyes behind them do,
+  and a wide eye does not stick out above a dark lens.
 - Hair and beards drawn hair by hair; `hair_messy`: tufts on men and boys,
   uncombed fluffy hair on women and girls; the hair edge is faint.
 - Styles: Line, Color, Sketch, Pixel and Sprite, three variants each.

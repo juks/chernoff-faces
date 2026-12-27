@@ -132,13 +132,11 @@ function glassesLayer(s, eyeY) {
   if (!s.glasses) return [];
   const dark = s.glasses === "dark" || s.glasses === "visor";
   const lens = dark ? "lens_dark" : "lens_light";
-  const [left, right] = [-1, 1].map((side) => ({ y: eyeY + eyeOf(s, side).drop, more: eyeOf(s, side).more }));
-  if (s.glasses === "visor") return [{ role: lens, kind: "both", width: 2, closed: true, points: [[36, left.y - 7 - left.more], [84, right.y - 7 - right.more], [84, right.y + 7], [36, left.y + 7]] }];
-  const glass = (x, { y, more }) => ({ role: lens, kind: "both", width: 2.5, closed: true, points: s.glasses === "round" ? oval(x, y - more / 2, 10, 9 + more / 2) : rect(x - 10, y - 7 - more, 20, 14 + more) });
+  if (s.glasses === "visor") return [{ role: lens, kind: "both", width: 2, closed: true, points: rect(36, eyeY - 7, 48, 14) }];
   return [
-    glass(43, left),
-    glass(77, right),
-    { role: "ink", kind: "stroke", width: 2.5, closed: false, points: [[53, left.y - 3], [67, right.y - 3]] },
+    { role: lens, kind: "both", width: 2.5, closed: true, points: s.glasses === "round" ? oval(43, eyeY, 10, 9) : rect(33, eyeY - 7, 20, 14) },
+    { role: lens, kind: "both", width: 2.5, closed: true, points: s.glasses === "round" ? oval(77, eyeY, 10, 9) : rect(67, eyeY - 7, 20, 14) },
+    { role: "ink", kind: "stroke", width: 2.5, closed: false, points: [[53, eyeY - 3], [67, eyeY - 3]] },
   ];
 }
 
@@ -271,7 +269,7 @@ export function spriteRenderer(variant) {
         cache.set(key, body);
       }
       const regions = { eyes: [28, 40, 64, 30 + (s.shift ? CELL : 0)], mouth: [40, 76, 40, 22] };
-      if (s.glasses) regions.glasses = [30, 44, 60, 22 + (s.shift ? CELL : 0)];
+      if (s.glasses) regions.glasses = [30, 44, 60, 22];
       return { view: { width: BOX.width, height: BOX.height }, defs: "", body, regions, crisp: true, frame: key };
     },
   };
