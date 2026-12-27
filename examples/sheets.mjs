@@ -166,21 +166,17 @@ writeFileSync(
   page(130, `<style>main { grid-template-columns: 150px repeat(6, 130px); align-items: center; } .who { display: flex; flex-direction: column; gap: 3px; padding-left: 6px; font-size: 14px; } .who b { font-weight: 600; } .who span { color: #57606a; font-size: 13px; } .rate { text-align: center; font-size: 14px; font-weight: 600; padding: 2px 0; }</style><main>${hitHead}${hitRows.join("")}</main>`),
 );
 
-// ---- Unequal eyes: a pair compared -------------------------------------------
+// ---- Unequal eyes: what must never happen ------------------------------------
 
-const PAIR = [["eye_shift", "queue_difference", [-100, 100], [-100, -50, 0, 50, 100]], ["eye_balance", "traffic_share_b", [0, 100], [0, 25, 50, 75, 100]]];
-const UNEVEN = [["Man", "man", "color", "duotone"], ["Woman", "woman", "line", "clean"], ["Rivet, an engineer", null, "sprite", "rivet"]];
-const pairRows = PAIR.map(([key, metric, domain, values]) => {
-  const rules = checkMapping({ [key]: { metric, domain } });
-  const unit = key === "eye_balance" ? "%" : "";
-  const sign = (v) => (key === "eye_shift" && v > 0 ? `+${v}` : `${v}`).replace("-", "−") + unit;
-  const head = `<div class="who"><b>${key}</b><span>${metric}</span></div>${values.map((v) => `<div class="rate">${sign(v)}</div>`).join("")}`;
-  return head + UNEVEN.map(([who, character, style, variant]) => {
-    const faces = values.map((v) => `<figure>${renderToString(renderer(style, variant), { ...calm, ...apply(rules, { [metric]: v }) }, looks[character] ?? {}, { title: `${who}, ${metric} ${sign(v)}` })}</figure>`);
-    return `<div class="who"><span>${who}</span><span>${capital(style)} · ${variant}</span></div>${faces.join("")}`;
-  }).join("");
+const never = checkMapping({ eye_shift: { metric: "corrupted_records", domain: [0, 1] }, eye_uneven: { metric: "failed_backups", domain: [0, 1] } });
+const FAULTS = [["All is well", {}], ["corrupted_records 1", { corrupted_records: 1 }], ["failed_backups 1", { failed_backups: 1 }], ["Both", { corrupted_records: 1, failed_backups: 1 }]];
+const UNEVEN = [["Man", "man", "color", "duotone"], ["Woman", "woman", "line", "clean"], ["Girl", "girl", "color", "duotone"], ["Rivet, an engineer", null, "sprite", "rivet"]];
+const faultRows = UNEVEN.map(([who, character, style, variant]) => {
+  const faces = FAULTS.map(([name, metrics]) => `<figure>${renderToString(renderer(style, variant), { ...calm, ...apply(never, { corrupted_records: 0, failed_backups: 0, ...metrics }) }, looks[character] ?? {}, { title: `${who}: ${name}` })}</figure>`);
+  return `<div class="who"><b>${who}</b><span>${capital(style)} · ${variant}</span></div>${faces.join("")}`;
 });
+const faultHead = `<div></div>${FAULTS.map(([name]) => `<div class="rate">${name}</div>`).join("")}`;
 writeFileSync(
   join(out, "eyes.html"),
-  page(130, `<style>main { grid-template-columns: 150px repeat(5, 130px); align-items: center; } .who { display: flex; flex-direction: column; gap: 3px; padding-left: 6px; font-size: 14px; } .who b { font-weight: 600; } .who span { color: #57606a; font-size: 13px; } .rate { text-align: center; font-size: 14px; font-weight: 600; padding: 2px 0; }</style><main>${pairRows.join("")}</main>`),
+  page(170, `<style>main { grid-template-columns: 150px repeat(4, 170px); align-items: center; } .who { display: flex; flex-direction: column; gap: 3px; padding-left: 6px; font-size: 14px; } .who b { font-weight: 600; } .who span { color: #57606a; font-size: 13px; } .rate { text-align: center; font-size: 14px; font-weight: 600; padding: 2px 0; }</style><main>${faultHead}${faultRows.join("")}</main>`),
 );

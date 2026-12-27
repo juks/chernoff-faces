@@ -379,8 +379,8 @@ in [`src/params.js`](src/params.js)).
 | `brow_knit` | apart | drawn together, with a crease |
 | `eye_open` | shut | wide open |
 | `eye_size` | small | large |
-| `eye_shift` | the left eye is higher | the right eye is higher; [0.5 is level](#unequal-eyes) |
-| `eye_balance` | the left eye is larger | the right eye is larger; [0.5 is equal](#unequal-eyes) |
+| `eye_shift` | level | one eye [a little higher](#unequal-eyes) |
+| `eye_uneven` | equal | one eye [a little larger](#unequal-eyes) |
 | `pupil_x`, `pupil_y` | looks left / up | looks right / down |
 | `mouth_curve` | corners down | corners up |
 | `mouth_open` | closed | open: a laugh when the corners are well up, a round mouth of fright otherwise |
@@ -393,29 +393,32 @@ in [`src/params.js`](src/params.js)).
 
 ### Unequal eyes
 
-![Two metrics that compare a pair: one moves an eye above the other, one makes an eye larger than the other](examples/eyes.png)
+![Four faces with level and equal eyes, and the same faces after a corrupted record, a failed backup and both](examples/eyes.png)
 
-`eye_shift` puts one eye above the other, `eye_balance` makes one eye larger
-than the other. They suit a metric that compares a pair: two servers, two
-queues, plan and fact. A balanced pair gives an even face, and the face shows
-which side outweighs. Left and right are as you see them on the screen.
-
-```js
-eye_shift: { metric: "queue_difference", domain: [-100, 100] },  // right queue minus left: the longer one lifts its eye
-eye_balance: { metric: "traffic_share_b", domain: [0, 100] },    // 50% is an even split between a and b
-```
-
-The neutral value of both is 0.5, not 0. If your metric has one bad direction
-only, start `range` from the middle:
+`eye_shift` puts one eye a little above the other, `eye_uneven` makes one eye
+a little larger than the other. Keep them for metrics that must stay at zero,
+where anything else is a critical anomaly: corrupted records, failed backups,
+payments charged twice.
 
 ```js
-eye_shift: { metric: "replica_lag", domain: [0, 60], range: [0.5, 1] },  // no lag, level eyes
+eye_shift: { metric: "corrupted_records", domain: [0, 1] },  // one is enough
+eye_uneven: { metric: "failed_backups", domain: [0, 1] },
 ```
 
-The two work together and with everything else: the brow, the lens of the
-glasses and the black eye go with their eye. No expression moves them, so they
-stay free for a metric of their own. The coarse grids of Pixel show only a
-strong difference, and Sprite has two steps to each side.
+The domain `[0, 1]` shows the very first case in full. With a longer one, such
+as `[0, 10]`, the first case would be too faint to see.
+
+The difference is slight even in full, as on a living face: about 2% of the
+height of the picture between the eyes, and a quarter in their size. More
+would look like a fault of the drawing. So this is a sign for those who know the
+face: if somebody has to act at once, give the metric a loud feature too, such
+as `alarm` or `glasses`.
+
+The brow, the lens of the glasses and the black eye go with their eye. No
+expression moves these parameters, so nothing else can cause the sign. The
+seed of the look decides which eye stands out. Sprite has one step. On the
+coarse grids of Pixel `eye_shift` moves an eye by a cell, while `eye_uneven` is
+hardly seen: choose `eye_shift` there.
 
 ### Bruises
 
@@ -481,7 +484,7 @@ Limits:
 - Frames swap; they do not morph.
 - Hair, beard and gender come with the character.
 - Glasses, spots and bruises show only as the sheet draws them; bruises have
-  four steps, unequal eyes two to each side. Bolt, being a robot, gets a cracked visor and tape; Pip, being
+  four steps, unequal eyes one. Bolt, being a robot, gets a cracked visor and tape; Pip, being
   young, only plasters.
 
 ### Writing a renderer

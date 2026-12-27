@@ -17,9 +17,9 @@
   feature, the one furthest from calm is heard.
 - `bruises`: black eyes from faint to swollen and crossed plasters, for
   incidents of a week or days without one. Children get only the plasters.
-- `eye_shift` and `eye_balance`: one eye above the other, one eye larger than
-  the other. Both have their calm in the middle, for a metric that compares a
-  pair. The brow, the lens and the bruise go with their eye.
+- `eye_shift` and `eye_uneven`: one eye a little above the other, one eye a
+  little larger, for metrics where anything but zero is a critical anomaly.
+  The brow, the lens and the bruise go with their eye.
 - Hair and beards drawn hair by hair; `hair_messy`: tufts on men and boys,
   uncombed fluffy hair on women and girls; the hair edge is faint.
 - Styles: Line, Color, Sketch, Pixel and Sprite, three variants each.
