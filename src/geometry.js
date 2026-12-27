@@ -18,7 +18,7 @@ export const VIEW = Object.freeze({ width: 120, height: 140 });
 /** Which parameters each feature shows: the core needs it for the tooltips. */
 export const FEATURE_PARAMS = Object.freeze({
   brows: ["brow_raise", "brow_slope", "brow_knit"],
-  eyes: ["eye_open", "eye_size", "pupil_x", "pupil_y", "fatigue"],
+  eyes: ["eye_open", "eye_size", "eye_shift", "eye_balance", "pupil_x", "pupil_y", "fatigue"],
   mouth: ["mouth_curve", "mouth_open", "mouth_width"],
   face: ["face_width", "flush"],
   hair: ["hair", "hair_messy"],
@@ -289,6 +289,13 @@ function hairs(region, o) {
 
 // ---- Proportions ----------------------------------------------------------
 
+// At the ends of eye_shift and eye_balance: how far the higher eye goes up and
+// the lower one down (less up: the brow would hide in the hair), and the share
+// of its size that one eye gains and the other loses.
+const EYE_UP = 3.5;
+const EYE_DOWN = 5.5;
+const EYE_GROW = 0.35;
+
 /** The proportions of a face: where everything sits. */
 export function layout(p, look) {
   const child = look.age === "child";
@@ -310,7 +317,18 @@ export function layout(p, look) {
   const top = cy - ryTop;
   // The side that was hit first; the plaster goes on the other cheek.
   const hurt = rng(look.seed * 521 + 3)() < 0.5 ? -1 : 1;
-  return { child, female, cx, cy, rx, ryTop, ryBottom, square, eyeY, eyeDx, eyeRx, eyeRy, noseY, mouthY, mouthW, top, hurt };
+  // Each eye by its side, -1 or 1: `k` is its size against an equal pair. The
+  // brow, the lens and the bruise of an eye go where the eye goes.
+  const eye = (side) => {
+    const rise = side * (2 * p.eye_shift - 1);
+    const grow = side * (2 * p.eye_balance - 1);
+    // A large eye stops short of the nose.
+    const rx = grow > 0 ? Math.min(eyeRx * (1 + EYE_GROW * grow), Math.max(eyeRx, eyeDx - 3)) : eyeRx * (1 + EYE_GROW * grow);
+    const k = rx / eyeRx;
+    return { x: cx + side * eyeDx, y: eyeY - (rise > 0 ? EYE_UP : EYE_DOWN) * rise, rx, ry: Math.max(0.35, eyeRy * k), k };
+  };
+  const eyeAt = { [-1]: eye(-1), 1: eye(1) };
+  return { child, female, cx, cy, rx, ryTop, ryBottom, square, eyeY, eyeDx, eyeRx, eyeAt, noseY, mouthY, mouthW, top, hurt };
 }
 
 /** Half the width of the head at height y (0 above the crown or below the chin). */
@@ -598,17 +616,15 @@ function eyes(L, p) {
   const out = [];
   const female = L.female;
   for (const side of [-1, 1]) {
-    const ex = L.cx + side * L.eyeDx;
-    const ey = L.eyeY;
-    const rx = L.eyeRx;
-    const ry = Math.max(0.35, L.eyeRy * (1 - swelling(L, p, side)));
+    const { x: ex, y: ey, rx, k } = L.eyeAt[side];
+    const ry = Math.max(0.35, L.eyeAt[side].ry * (1 - swelling(L, p, side)));
     const id = `eye${side < 0 ? "L" : "R"}`;
     // An almond: the upper lid arches more than the lower.
     const upper = quad([ex - rx, ey], [ex, ey - 2 * ry], [ex + rx, ey]);
     const lower = quad([ex + rx, ey], [ex, ey + 1.5 * ry], [ex - rx, ey]).slice(1, -1);
     const white = [...upper, ...lower];
     out.push({ feature: "eyes", role: "eye_white", kind: "fill", points: white, closed: true, id });
-    const irisR = Math.min(rx * 0.55, 4.2 + 1.2 * p.eye_size + (L.child ? 1 : 0));
+    const irisR = Math.min(rx * 0.55, (4.2 + 1.2 * p.eye_size + (L.child ? 1 : 0)) * k);
     const px = ex + (p.pupil_x - 0.5) * 2 * (rx - irisR * 0.8);
     const py = ey + (p.pupil_y - 0.5) * 2 * Math.max(0.5, ry * 0.5);
     out.push({ feature: "eyes", role: "iris", kind: "fill", points: ellipse(px, py, irisR, irisR, 20), closed: true, clip: id });
@@ -636,11 +652,12 @@ function eyes(L, p) {
 function brows(L, p) {
   const out = [];
   const len = 10 + 2 * p.face_width + (L.child ? -1 : 0);
-  const base = L.eyeY - L.eyeRx * 0.62 - 6 - 7 * p.brow_raise;
+  const baseOf = (side) => L.eyeAt[side].y - L.eyeAt[side].rx * 0.62 - 6 - 7 * p.brow_raise;
   const slope = (p.brow_slope - 0.5) * 9;
   const knit = p.brow_knit;
   const thick = L.female || L.child ? 2.1 : 3.3;
   for (const side of [-1, 1]) {
+    const base = baseOf(side);
     const inner = [L.cx + side * (L.eyeDx - len * 0.45 - 2.5 * knit), base - slope + 2.5 * knit];
     const outer = [L.cx + side * (L.eyeDx + len * 0.55), base + (L.female ? 1.5 : 0.5)];
     const arch = L.female ? 3.5 : 1.6;
@@ -664,6 +681,7 @@ function brows(L, p) {
   }
   if (knit > 0.3) {
     const a = Math.min(1, (knit - 0.3) * 2);
+    const base = (baseOf(-1) + baseOf(1)) / 2;
     out.push({ feature: "brows", role: "ink_soft", kind: "stroke", points: [[L.cx - 1.4, base + 1], [L.cx - 1, base + 6]], closed: false, width: 0.8, alpha: a });
     out.push({ feature: "brows", role: "ink_soft", kind: "stroke", points: [[L.cx + 1.4, base + 1], [L.cx + 1, base + 6]], closed: false, width: 0.8, alpha: a });
   }
@@ -735,9 +753,8 @@ function mouth(L, p, beardy) {
 
 function cheeks(L, p) {
   if (p.flush <= 0.02) return [];
-  const y = L.eyeY + L.eyeRx + 9;
   return [-1, 1].map((side) => ({
-    feature: "face", role: "blush", kind: "fill", points: ellipse(L.cx + side * (L.eyeDx + 3), y, 6, 3.4, 16), closed: true, alpha: p.flush,
+    feature: "face", role: "blush", kind: "fill", points: ellipse(L.cx + side * (L.eyeDx + 3), L.eyeAt[side].y + L.eyeAt[side].rx + 9, 6, 3.4, 16), closed: true, alpha: p.flush,
   }));
 }
 
@@ -821,25 +838,25 @@ function beard(L, p, look) {
 
 function glasses(L, p) {
   if (!p.glasses) return [];
-  const { cx, eyeY, eyeDx, eyeRx } = L;
+  const { cx } = L;
+  const [l, r] = [L.eyeAt[-1], L.eyeAt[1]];
   const kind = p.glasses;
   const out = [];
   const lens = kind === "dark" || kind === "visor" ? "glass_dark" : "glass_light";
   if (kind === "visor") {
-    const pts = [[cx - eyeDx - eyeRx - 5, eyeY - 6], [cx + eyeDx + eyeRx + 5, eyeY - 6], [cx + eyeDx + eyeRx + 3, eyeY + 6], [cx - eyeDx - eyeRx - 3, eyeY + 6]];
+    const pts = [[l.x - l.rx - 5, l.y - 6 * l.k], [r.x + r.rx + 5, r.y - 6 * r.k], [r.x + r.rx + 3, r.y + 6 * r.k], [l.x - l.rx - 3, l.y + 6 * l.k]];
     return [{ feature: "glasses", role: lens, kind: "both", points: pts, closed: true, width: 1.6 }];
   }
-  for (const side of [-1, 1]) {
-    const ex = cx + side * eyeDx;
-    const w = eyeRx + 3.4;
+  for (const { x: ex, y: ey, rx, k } of [l, r]) {
+    const w = rx + 3.4;
     let pts;
-    if (kind === "round") pts = ellipse(ex, eyeY, w, w, 24).slice(0, -1);
-    else if (kind === "half") pts = [[ex - w, eyeY - 1], [ex + w, eyeY - 1], [ex + w - 1, eyeY + 5.5], [ex - w + 1, eyeY + 5.5]];
-    else pts = [[ex - w, eyeY - 6], [ex + w, eyeY - 6], [ex + w - 1, eyeY + 5.5], [ex - w + 1, eyeY + 5.5]];
+    if (kind === "round") pts = ellipse(ex, ey, w, w, 24).slice(0, -1);
+    else if (kind === "half") pts = [[ex - w, ey - k], [ex + w, ey - k], [ex + w - 1, ey + 5.5 * k], [ex - w + 1, ey + 5.5 * k]];
+    else pts = [[ex - w, ey - 6 * k], [ex + w, ey - 6 * k], [ex + w - 1, ey + 5.5 * k], [ex - w + 1, ey + 5.5 * k]];
     out.push({ feature: "glasses", role: lens, kind: "both", points: pts, closed: true, width: 1.5 });
   }
-  const t = kind === "half" ? eyeY - 1 : eyeY - 3;
-  out.push({ feature: "glasses", role: "frame", kind: "stroke", points: [[cx - eyeDx + eyeRx + 3.4, t], [cx, t - 1.5], [cx + eyeDx - eyeRx - 3.4, t]], closed: false, width: 1.5 });
+  const t = (e) => e.y - (kind === "half" ? 1 : 3) * e.k;
+  out.push({ feature: "glasses", role: "frame", kind: "stroke", points: [[l.x + l.rx + 3.4, t(l)], [cx, (t(l) + t(r)) / 2 - 1.5], [r.x - r.rx - 3.4, t(r)]], closed: false, width: 1.5 });
   return out;
 }
 
@@ -890,9 +907,8 @@ function blackEyes(L, p) {
   for (const side of [-1, 1]) {
     const k = blackEye(L, p, side);
     if (k <= 0.01) continue;
-    const ex = L.cx + side * L.eyeDx;
-    const ey = L.eyeY;
-    const rx = L.eyeRx + 1.5 + 2 * k;
+    const { x: ex, y: ey } = L.eyeAt[side];
+    const rx = L.eyeAt[side].rx + 1.5 + 2 * k;
     const low = 7 + 4.5 * k;
     // A yellowing edge all round the eye, and the dark of it below, where
     // blood settles: it shows under a pair of glasses too.
@@ -941,7 +957,7 @@ function plasters(L, p) {
   const cheek = smoothstep(0.24, 0.36, p.bruises);
   const forehead = smoothstep(0.7, 0.82, p.bruises);
   const size = L.child ? 13.5 : 16;
-  if (cheek > 0) out.push(...crossedPlaster(L.cx - L.hurt * (L.eyeDx + 2.5), L.eyeY + (L.child ? 15 : 20), -0.16 * L.hurt, size, cheek));
+  if (cheek > 0) out.push(...crossedPlaster(L.cx - L.hurt * (L.eyeDx + 2.5), Math.max(L.eyeY, L.eyeAt[-L.hurt].y) + (L.child ? 15 : 20), -0.16 * L.hurt, size, cheek));
   if (forehead > 0) out.push(...crossedPlaster(L.cx + L.hurt * 7, L.eyeY - (L.child ? 20 : 21), 0.2 * L.hurt, size, forehead));
   return out;
 }
