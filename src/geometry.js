@@ -18,7 +18,7 @@ export const VIEW = Object.freeze({ width: 120, height: 140 });
 /** Which parameters each feature shows: the core needs it for the tooltips. */
 export const FEATURE_PARAMS = Object.freeze({
   brows: ["brow_raise", "brow_slope", "brow_knit"],
-  eyes: ["eye_open", "eye_size", "eye_shift", "eye_balance", "pupil_x", "pupil_y", "fatigue"],
+  eyes: ["eye_open", "eye_size", "eye_shift", "eye_uneven", "pupil_x", "pupil_y", "fatigue"],
   mouth: ["mouth_curve", "mouth_open", "mouth_width"],
   face: ["face_width", "flush"],
   hair: ["hair", "hair_messy"],
@@ -289,12 +289,11 @@ function hairs(region, o) {
 
 // ---- Proportions ----------------------------------------------------------
 
-// At the ends of eye_shift and eye_balance: how far the higher eye goes up and
-// the lower one down (less up: the brow would hide in the hair), and the share
-// of its size that one eye gains and the other loses.
-const EYE_UP = 3.5;
-const EYE_DOWN = 5.5;
-const EYE_GROW = 0.35;
+// The most eye_shift and eye_uneven can do: how far one eye goes up and the
+// other down, and the share of its size that one gains and the other loses.
+// Small on purpose, as on a living face: more looks like a broken picture.
+const EYE_RISE = 1.5;
+const EYE_GROW = 0.12;
 
 /** The proportions of a face: where everything sits. */
 export function layout(p, look) {
@@ -317,15 +316,14 @@ export function layout(p, look) {
   const top = cy - ryTop;
   // The side that was hit first; the plaster goes on the other cheek.
   const hurt = rng(look.seed * 521 + 3)() < 0.5 ? -1 : 1;
+  // The eye that is higher, or larger, when the two are not the same.
+  const odd = rng(look.seed * 347 + 11)() < 0.5 ? -1 : 1;
   // Each eye by its side, -1 or 1: `k` is its size against an equal pair. The
   // brow, the lens and the bruise of an eye go where the eye goes.
   const eye = (side) => {
-    const rise = side * (2 * p.eye_shift - 1);
-    const grow = side * (2 * p.eye_balance - 1);
-    // A large eye stops short of the nose.
-    const rx = grow > 0 ? Math.min(eyeRx * (1 + EYE_GROW * grow), Math.max(eyeRx, eyeDx - 3)) : eyeRx * (1 + EYE_GROW * grow);
-    const k = rx / eyeRx;
-    return { x: cx + side * eyeDx, y: eyeY - (rise > 0 ? EYE_UP : EYE_DOWN) * rise, rx, ry: Math.max(0.35, eyeRy * k), k };
+    const sign = side === odd ? 1 : -1;
+    const k = 1 + sign * EYE_GROW * p.eye_uneven;
+    return { x: cx + side * eyeDx, y: eyeY - sign * EYE_RISE * p.eye_shift, rx: eyeRx * k, ry: Math.max(0.35, eyeRy * k), k };
   };
   const eyeAt = { [-1]: eye(-1), 1: eye(1) };
   return { child, female, cx, cy, rx, ryTop, ryBottom, square, eyeY, eyeDx, eyeRx, eyeAt, noseY, mouthY, mouthW, top, hurt };
