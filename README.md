@@ -379,6 +379,8 @@ in [`src/params.js`](src/params.js)).
 | `brow_knit` | apart | drawn together, with a crease |
 | `eye_open` | shut | wide open |
 | `eye_size` | small | large |
+| `eye_shift` | the left eye is higher | the right eye is higher; [0.5 is level](#unequal-eyes) |
+| `eye_balance` | the left eye is larger | the right eye is larger; [0.5 is equal](#unequal-eyes) |
 | `pupil_x`, `pupil_y` | looks left / up | looks right / down |
 | `mouth_curve` | corners down | corners up |
 | `mouth_open` | closed | open: a laugh when the corners are well up, a round mouth of fright otherwise |
@@ -388,6 +390,32 @@ in [`src/params.js`](src/params.js)).
 | `hair_messy` | neat | tufts and stray hairs; uncombed, fluffy hair on women and girls |
 | `hair`, `beard` | short / none | long / full (adult male only) |
 | `bruises` | unhurt | battered: [black eyes and crossed plasters](#bruises) |
+
+### Unequal eyes
+
+![Two metrics that compare a pair: one moves an eye above the other, one makes an eye larger than the other](examples/eyes.png)
+
+`eye_shift` puts one eye above the other, `eye_balance` makes one eye larger
+than the other. They suit a metric that compares a pair: two servers, two
+queues, plan and fact. A balanced pair gives an even face, and the face shows
+which side outweighs. Left and right are as you see them on the screen.
+
+```js
+eye_shift: { metric: "queue_difference", domain: [-100, 100] },  // right queue minus left: the longer one lifts its eye
+eye_balance: { metric: "traffic_share_b", domain: [0, 100] },    // 50% is an even split between a and b
+```
+
+The neutral value of both is 0.5, not 0. If your metric has one bad direction
+only, start `range` from the middle:
+
+```js
+eye_shift: { metric: "replica_lag", domain: [0, 60], range: [0.5, 1] },  // no lag, level eyes
+```
+
+The two work together and with everything else: the brow, the lens of the
+glasses and the black eye go with their eye. No expression moves them, so they
+stay free for a metric of their own. The coarse grids of Pixel show only a
+strong difference, and Sprite has two steps to each side.
 
 ### Bruises
 
@@ -453,7 +481,7 @@ Limits:
 - Frames swap; they do not morph.
 - Hair, beard and gender come with the character.
 - Glasses, spots and bruises show only as the sheet draws them; bruises have
-  four steps. Bolt, being a robot, gets a cracked visor and tape; Pip, being
+  four steps, unequal eyes two to each side. Bolt, being a robot, gets a cracked visor and tape; Pip, being
   young, only plasters.
 
 ### Writing a renderer

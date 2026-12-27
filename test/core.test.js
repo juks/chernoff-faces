@@ -403,3 +403,77 @@ test("every style shows every step of bruises", () => {
     }
   }
 });
+
+// ---- Unequal eyes ----------------------------------------------------------
+
+const CHILD = { gender: "female", age: "child", seed: 3 };
+const ofSide = (list, role, side) => list.filter((s) => s.role === role).map((s) => {
+  const xs = s.points.map(([x]) => x);
+  const ys = s.points.map(([, y]) => y);
+  return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2, w: Math.max(...xs) - Math.min(...xs), left: Math.min(...xs), right: Math.max(...xs) };
+}).find((b) => (b.x < 60 ? -1 : 1) === side);
+
+test("eyes are level and equal until a metric says otherwise", () => {
+  for (const look of [MAN, CHILD]) {
+    const l = shapes(normalize({}), look);
+    const [a, b] = [-1, 1].map((side) => ofSide(l, "eye_white", side));
+    assert.ok(Math.abs(a.y - b.y) < 1e-9 && Math.abs(a.w - b.w) < 1e-9);
+  }
+  const pair = checkMapping({ eye_shift: { metric: "queue_difference", domain: [-100, 100] }, eye_balance: { metric: "traffic_share_b", domain: [0, 100] } });
+  const even = apply(pair, { queue_difference: 0, traffic_share_b: 50 });
+  assert.deepEqual([even.eye_shift, even.eye_balance], [0.5, 0.5]);
+  const one = checkMapping({ eye_shift: { metric: "replica_lag", domain: [0, 60], range: [0.5, 1] } });
+  assert.deepEqual([0, 30, 60].map((n) => apply(one, { replica_lag: n }).eye_shift), [0.5, 0.75, 1]);
+});
+
+test("eye_shift lifts one eye above the other, its brow and lens too", () => {
+  for (const look of [MAN, CHILD]) {
+    for (const role of ["eye_white", "pupil", "brow", "glass_light"]) {
+      const gap = (eye_shift) => {
+        const l = shapes(normalize({ eye_shift, glasses: "light" }), look);
+        return ofSide(l, role, -1).y - ofSide(l, role, 1).y;
+      };
+      const gaps = [0, 0.25, 0.5, 0.75, 1].map(gap);
+      assert.deepEqual(gaps, [...gaps].sort((a, b) => a - b), role);
+      assert.ok(gaps[0] < -8 && gaps[4] > 8, `${role}: ${gaps}`);
+    }
+  }
+});
+
+test("eye_balance makes one eye larger, and it stays on its half of the face", () => {
+  for (const look of [MAN, CHILD]) {
+    for (const eye_size of [0, 0.5, 1]) {
+      for (const face_width of [0, 1]) {
+        const at = (eye_balance, side) => ofSide(shapes(normalize({ eye_balance, eye_size, face_width }), look), "eye_white", side);
+        assert.ok(at(1, 1).w > 1.3 * at(1, -1).w);
+        assert.ok(at(0, -1).w > 1.3 * at(0, 1).w);
+        assert.ok(at(1, 1).left > 60 && at(0, -1).right < 60);
+      }
+    }
+  }
+});
+
+test("a black eye goes with its eye", () => {
+  for (const params of [{ eye_shift: 0 }, { eye_shift: 1 }, { eye_balance: 0 }, { eye_balance: 1 }]) {
+    const l = shapes(normalize({ bruises: 1, ...params }), MAN);
+    for (const side of [-1, 1]) {
+      const [eye, mark] = ["eye_white", "bruise_core"].map((role) => ofSide(l, role, side));
+      assert.ok(mark.left < eye.left && mark.right > eye.right && mark.y > eye.y, JSON.stringify(params));
+    }
+  }
+});
+
+test("every style shows both ends of unequal eyes, for every kind of glasses too", () => {
+  for (const style of STYLES) {
+    for (const variant of renderer(style).variants) {
+      const r = renderer(style, variant);
+      assert.ok(r.capabilities.has("eye_shift") && r.capabilities.has("eye_balance"));
+      for (const glasses of variant === "bolt" ? [null] : [null, "dark", "round", "visor", "half"]) {
+        const draw = (p) => renderToString(r, normalize({ glasses, ...p }), MAN).replace(/cf\d+/g, "");
+        const seen = new Set([{}, { eye_shift: 0 }, { eye_shift: 1 }, { eye_balance: 0 }, { eye_balance: 1 }].map(draw));
+        assert.equal(seen.size, 5, `${style} ${variant}, glasses ${glasses}`);
+        assert.ok(![...seen].some((svg) => /NaN|undefined/.test(svg)));
+      }
+    }
+  }
+});

@@ -45,32 +45,56 @@ export function frameState(shown, state = shown) {
   if (shown.mouth_open - state.mouth_open > 0.3) reaction = "yawn";
   const out = { gaze, level, reaction, glasses: p.glasses, acne: Math.min(6, p.acne), bruises: beaten(p.bruises) };
   if (shown.eye_open < 0.4 * state.eye_open) out.shut = true;
+  // Unequal eyes, two steps to each side: + is for the right one, higher or larger.
+  const shift = steps(p.eye_shift);
+  const balance = steps(p.eye_balance);
+  if (shift) out.shift = shift;
+  if (balance) out.balance = balance;
   return out;
 }
 
 /** Marks of a beating by steps: a black eye, a crossed plaster, the second eye, the second plaster. */
 const beaten = (b) => [0.08, 0.3, 0.6, 0.78].filter((from) => b >= from).length;
 
+const steps = (v) => Math.round((v - 0.5) * 4) || 0;
+
+const CELL = VIEW.width / COLS;
+
+/**
+ * The eye of this side in a pair of unequal ones. The lower eye goes down by a
+ * cell a step: above there is a brow and a hat. One eye grows at the first
+ * step, the other shrinks at the second.
+ */
+function eyeOf(s, side) {
+  const balance = side * (s.balance ?? 0);
+  return { drop: Math.max(0, -side * (s.shift ?? 0)) * CELL, size: balance >= 1 ? 1 : balance <= -2 ? -1 : 0 };
+}
+
 const gx = { left: -3, ahead: 0, right: 3 };
+
+// Half the width and height of the white of an eye: smaller, as drawn, larger.
+const WHITE = { [-1]: [4.5, 3.5], 0: [7, 5], 1: [9.5, 7.5] };
 
 // Shared pieces of a human character's face; positions are in the 120 × 120 box.
 function humanFace(s, c, opts) {
   const out = [];
-  const eyeY = opts.eyeY;
   // Black eyes lie under the eyes; a young face gets none.
   for (const side of opts.young ? [] : [1, -1].slice(0, s.bruises >= 3 ? 2 : s.bruises >= 1 ? 1 : 0)) {
     const dark = s.bruises >= 2 && side === 1 ? "bruise" : "bruise_light";
+    const eyeY = opts.eyeY + eyeOf(s, side).drop;
     out.push({ role: dark, kind: "fill", closed: true, points: rect(60 + side * 17 - 10, eyeY - 4, 20, 12) });
     out.push({ role: dark, kind: "fill", closed: true, points: rect(60 + side * 17 - 7, eyeY + 7, 14, 5) });
   }
   const shut = s.shut || s.reaction === "yawn" || s.reaction === "pain" || (s.reaction === "laugh" && s.level >= 3);
   for (const side of [-1, 1]) {
     const ex = 60 + side * 17;
+    const { drop, size } = eyeOf(s, side);
+    const eyeY = opts.eyeY + drop;
     if (shut) {
-      out.push({ role: "ink", kind: "stroke", width: 3.2, closed: false, points: arc(ex, eyeY + (s.reaction === "laugh" ? 3 : 0), 7, 4, s.reaction === "laugh" ? Math.PI : 0, s.reaction === "laugh" ? Math.PI * 2 : Math.PI) });
+      out.push({ role: "ink", kind: "stroke", width: 3.2, closed: false, points: arc(ex, eyeY + (s.reaction === "laugh" ? 3 : 0), 7 + 2.5 * size, 4, s.reaction === "laugh" ? Math.PI : 0, s.reaction === "laugh" ? Math.PI * 2 : Math.PI) });
     } else {
-      out.push({ role: "white", kind: "fill", closed: true, points: rect(ex - 7, eyeY - 5, 14, 10) });
-      out.push({ role: "iris", kind: "fill", closed: true, points: rect(ex - 3 + gx[s.gaze], eyeY - 4, 7, 8) });
+      out.push({ role: "white", kind: "fill", closed: true, points: rect(ex - WHITE[size][0], eyeY - WHITE[size][1], 2 * WHITE[size][0], 2 * WHITE[size][1]) });
+      out.push({ role: "iris", kind: "fill", closed: true, points: size < 0 ? rect(ex - 2 + gx[s.gaze] * 0.6, eyeY - 2, 4, 4) : rect(ex - 3 + gx[s.gaze], eyeY - 4, 7, 8) });
     }
     // Brows: anger pulls the inner ends down, worry up.
     const tilt = s.reaction === "anger" ? 5 : s.level <= 1 ? -4 : 0;
@@ -95,8 +119,6 @@ function humanFace(s, c, opts) {
   return out;
 }
 
-const CELL = VIEW.width / COLS;
-
 /** A cross of plaster, five cells of the sheet. */
 function cross(x, y) {
   const [col, row] = [x, y].map((v) => Math.floor(v / CELL));
@@ -109,8 +131,9 @@ const crosses = (s, cheek, head) => [...(s.bruises >= 2 ? cross(...cheek) : []),
 // on a young face).
 function wear(s, { cx = 60, young = false } = {}) {
   const out = [];
+  const [left, right] = [-1, 1].map((side) => eyeOf(s, side).drop);
   if (s.level <= 3) out.push({ role: "sweat", kind: "fill", closed: true, points: [[cx + 31, 50], [cx + 35, 58], [cx + 31, 62], [cx + 27, 58]] });
-  if (s.level <= 2) out.push({ role: "bag", kind: "stroke", width: 2.4, closed: false, points: [[cx - 25, 62], [cx - 11, 63]] }, { role: "bag", kind: "stroke", width: 2.4, closed: false, points: [[cx + 11, 63], [cx + 25, 62]] });
+  if (s.level <= 2) out.push({ role: "bag", kind: "stroke", width: 2.4, closed: false, points: [[cx - 25, 62 + left], [cx - 11, 63 + left]] }, { role: "bag", kind: "stroke", width: 2.4, closed: false, points: [[cx + 11, 63 + right], [cx + 25, 62 + right]] });
   if (s.level <= 1 && s.bruises < 2) out.push({ role: "plaster", kind: "both", width: 1.5, closed: true, points: [[cx - 32, 80], [cx - 18, 74], [cx - 15, 80], [cx - 29, 86]] });
   if (s.level === 0 && !young) out.push({ role: "bruise", kind: "fill", closed: true, points: oval(cx + 22, 74, 7, 5) });
   return out;
@@ -120,11 +143,13 @@ function glassesLayer(s, eyeY) {
   if (!s.glasses) return [];
   const dark = s.glasses === "dark" || s.glasses === "visor";
   const lens = dark ? "lens_dark" : "lens_light";
-  if (s.glasses === "visor") return [{ role: lens, kind: "both", width: 2, closed: true, points: rect(36, eyeY - 7, 48, 14) }];
+  const [left, right] = [-1, 1].map((side) => ({ y: eyeY + eyeOf(s, side).drop, more: 2.5 * eyeOf(s, side).size }));
+  if (s.glasses === "visor") return [{ role: lens, kind: "both", width: 2, closed: true, points: [[36, left.y - 7 - left.more], [84, right.y - 7 - right.more], [84, right.y + 7 + right.more], [36, left.y + 7 + left.more]] }];
+  const glass = (x, { y, more }) => ({ role: lens, kind: "both", width: 2.5, closed: true, points: s.glasses === "round" ? oval(x, y, 10 + more, 9 + more) : rect(x - 10 - more, y - 7 - more, 20 + 2 * more, 14 + 2 * more) });
   return [
-    { role: lens, kind: "both", width: 2.5, closed: true, points: s.glasses === "round" ? oval(43, eyeY, 10, 9) : rect(33, eyeY - 7, 20, 14) },
-    { role: lens, kind: "both", width: 2.5, closed: true, points: s.glasses === "round" ? oval(77, eyeY, 10, 9) : rect(67, eyeY - 7, 20, 14) },
-    { role: "ink", kind: "stroke", width: 2.5, closed: false, points: [[53, eyeY - 3], [67, eyeY - 3]] },
+    glass(43, left),
+    glass(77, right),
+    { role: "ink", kind: "stroke", width: 2.5, closed: false, points: [[53 + left.more, left.y - 3], [67 - right.more, right.y - 3]] },
   ];
 }
 
@@ -170,7 +195,10 @@ function bolt(s) {
     { role: "visor", kind: "fill", closed: true, points: rect(30, eyeY - 12, 60, 24) },
   ];
   for (const side of [-1, 1]) {
-    out.push({ role: s.bruises >= 3 && side === 1 ? "lamp_low" : lamp, kind: "fill", closed: true, points: rect(60 + side * 15 - 5 + gx[s.gaze] * 1.5, eyeY - lampH / 2, 10, lampH) });
+    const { drop, size } = eyeOf(s, side);
+    const w = 10 + 5 * size;
+    const h = lampH > 4 ? lampH + 4 * size : lampH;
+    out.push({ role: s.bruises >= 3 && side === 1 ? "lamp_low" : lamp, kind: "fill", closed: true, points: rect(60 + side * 15 - w / 2 + gx[s.gaze] * 1.5, eyeY + drop - h / 2, w, h) });
   }
   // The mouth is a row of lit segments in a dark slot: wellbeing bends the
   // row, laughter opens it, pain breaks it into a zigzag, anger lights it hot.
@@ -237,11 +265,11 @@ export function spriteRenderer(variant) {
     style: "sprite",
     variant: name,
     variants: Object.keys(CHARACTERS),
-    capabilities: new Set(["pupil_x", "mouth_curve", "mouth_open", "brow_knit", "brow_slope", "eye_open", "fatigue", "glasses", "acne", "bruises"]),
+    capabilities: new Set(["pupil_x", "mouth_curve", "mouth_open", "brow_knit", "brow_slope", "eye_open", "eye_shift", "eye_balance", "fatigue", "glasses", "acne", "bruises"]),
     frameState,
     render(params, look, state) {
       const s = frameState(params, state);
-      const key = `${s.gaze}.${s.level}.${s.reaction}.${s.glasses ?? "-"}.${s.acne}.${s.bruises}${s.shut ? ".shut" : ""}`;
+      const key = `${s.gaze}.${s.level}.${s.reaction}.${s.glasses ?? "-"}.${s.acne}.${s.bruises}${s.shut ? ".shut" : ""}${s.shift ? `.shift${s.shift}` : ""}${s.balance ? `.balance${s.balance}` : ""}`;
       let body = cache.get(key);
       if (!body) {
         const list = ch.build(s);
@@ -254,8 +282,8 @@ export function spriteRenderer(variant) {
         body = gridToSvg(raster);
         cache.set(key, body);
       }
-      const regions = { eyes: [28, 40, 64, 30], mouth: [40, 76, 40, 22] };
-      if (s.glasses) regions.glasses = [30, 44, 60, 22];
+      const regions = { eyes: [28, 40, 64, 30 + Math.abs(s.shift ?? 0) * CELL], mouth: [40, 76, 40, 22] };
+      if (s.glasses) regions.glasses = [30, 44, 60, 22 + Math.abs(s.shift ?? 0) * CELL];
       return { view: { width: BOX.width, height: BOX.height }, defs: "", body, regions, crisp: true, frame: key };
     },
   };
