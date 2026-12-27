@@ -424,11 +424,11 @@ test("eyes are level and equal until something is badly wrong", () => {
   assert.deepEqual([0, 1, 7].map((n) => [at(n).eye_shift, at(n).eye_uneven]), [[0, 0], [1, 1], [1, 1]]);
 });
 
-test("eye_shift lifts one eye a little above the other, its brow and lens too", () => {
+test("eye_shift lifts one eye a little above the other, its brow too", () => {
   for (const look of [MAN, CHILD]) {
-    for (const role of ["eye_white", "pupil", "brow", "glass_light"]) {
+    for (const role of ["eye_white", "pupil", "brow"]) {
       const gaps = [0, 0.5, 1].map((eye_shift) => {
-        const l = shapes(normalize({ eye_shift, glasses: "light" }), look);
+        const l = shapes(normalize({ eye_shift }), look);
         return Math.abs(ofSide(l, role, -1).y - ofSide(l, role, 1).y);
       });
       // Seen, but as on a living face: units of a box 140 high.
@@ -469,17 +469,50 @@ test("a black eye goes with its eye", () => {
   }
 });
 
-test("every style shows unequal eyes, behind every kind of glasses too", () => {
+const EYES = [{ eye_shift: 1 }, { eye_uneven: 1 }, { eye_shift: 1, eye_uneven: 1 }, { eye_size: 0 }, { eye_size: 1 }, { eye_open: 0 }, { eye_open: 1, eye_size: 1, eye_shift: 1, eye_uneven: 1 }, { pupil_x: 0, fatigue: 1 }];
+
+test("glasses do not depend on the eyes behind them", () => {
+  for (const look of [MAN, CHILD]) {
+    for (const glasses of GLASSES) {
+      const draw = (p) => shapes(normalize({ glasses, ...p }), look).filter((s) => s.feature === "glasses");
+      const straight = draw({});
+      for (const p of EYES) assert.deepEqual(draw(p), straight, `${glasses} ${JSON.stringify(p)}`);
+      // Both sides mirror each other.
+      const xs = straight.flatMap((s) => s.points.map(([x]) => x));
+      assert.ok(Math.abs(Math.min(...xs) + Math.max(...xs) - 120) < 1e-9);
+    }
+  }
+  // The sheets of Sprite: the cells of a lens stay where they are.
+  for (const [variant, colors] of [["rivet", ["#20242b", "#cfe8f2"]], ["pip", ["#20242b", "#d7eef6"]]]) {
+    const r = renderer("sprite", variant);
+    for (const glasses of GLASSES) {
+      const lens = (p) => r.render(normalize({ glasses, ...p }), {}).body.match(/<[^>]+>/g).filter((tag) => colors.some((c) => tag.includes(c)));
+      assert.ok(lens({}).length > 0);
+      for (const p of EYES.slice(0, 3)) assert.deepEqual(lens(p), lens({}), `${variant} ${glasses}`);
+    }
+  }
+});
+
+test("an eye does not stick out above a dark lens", () => {
+  const wide = { eye_open: 1, eye_size: 1, eye_shift: 1, eye_uneven: 1 };
+  for (const look of [MAN, { ...MAN, gender: "female" }, CHILD]) {
+    for (const glasses of ["dark", "visor"]) {
+      const l = shapes(normalize({ glasses, ...wide }), look);
+      const top = (list) => Math.min(...list.flatMap((s) => s.points.map(([, y]) => y)));
+      assert.ok(top(l.filter((s) => s.role === "eye_white")) > top(l.filter((s) => s.role === "glass_dark")), glasses);
+    }
+  }
+});
+
+test("every style shows unequal eyes", () => {
   for (const style of STYLES) {
     for (const variant of renderer(style).variants) {
       const r = renderer(style, variant);
       assert.ok(r.capabilities.has("eye_shift") && r.capabilities.has("eye_uneven"));
-      for (const glasses of variant === "bolt" ? [null] : [null, "dark", "round", "visor", "half"]) {
-        const draw = (p) => renderToString(r, normalize({ glasses, ...p }), MAN).replace(/cf\d+/g, "");
-        const seen = new Set([{}, { eye_shift: 1 }, { eye_uneven: 1 }, { eye_shift: 1, eye_uneven: 1 }].map(draw));
-        assert.equal(seen.size, 4, `${style} ${variant}, glasses ${glasses}`);
-        assert.ok(![...seen].some((svg) => /NaN|undefined/.test(svg)));
-      }
+      const draw = (p) => renderToString(r, normalize(p), MAN).replace(/cf\d+/g, "");
+      const seen = new Set([{}, ...EYES.slice(0, 3)].map(draw));
+      assert.equal(seen.size, 4, `${style} ${variant}`);
+      for (const glasses of GLASSES) assert.ok(EYES.every((p) => !/NaN|undefined/.test(draw({ glasses, ...p }))));
     }
   }
 });

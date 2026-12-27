@@ -319,7 +319,7 @@ export function layout(p, look) {
   // The eye that is higher, or larger, when the two are not the same.
   const odd = rng(look.seed * 347 + 11)() < 0.5 ? -1 : 1;
   // Each eye by its side, -1 or 1: `k` is its size against an equal pair. The
-  // brow, the lens and the bruise of an eye go where the eye goes.
+  // brow and the bruise of an eye go where the eye goes, glasses do not.
   const eye = (side) => {
     const sign = side === odd ? 1 : -1;
     const k = 1 + sign * EYE_GROW * p.eye_uneven;
@@ -610,12 +610,18 @@ function hairFront(L, p, look) {
 
 // ---- Eyes, brows, nose, mouth --------------------------------------------
 
+/** Glasses that hide the eyes, and how far their upper edge is above the middle. */
+const isDark = (kind) => kind === "dark" || kind === "visor";
+const LENS_TOP = 6;
+
 function eyes(L, p) {
   const out = [];
   const female = L.female;
   for (const side of [-1, 1]) {
     const { x: ex, y: ey, rx, k } = L.eyeAt[side];
-    const ry = Math.max(0.35, L.eyeAt[side].ry * (1 - swelling(L, p, side)));
+    // Behind dark glass no lid may stick out above the lens.
+    const room = isDark(p.glasses) ? LENS_TOP - 0.8 - (L.eyeY - ey) : Infinity;
+    const ry = Math.max(0.35, Math.min(room, L.eyeAt[side].ry * (1 - swelling(L, p, side))));
     const id = `eye${side < 0 ? "L" : "R"}`;
     // An almond: the upper lid arches more than the lower.
     const upper = quad([ex - rx, ey], [ex, ey - 2 * ry], [ex + rx, ey]);
@@ -639,7 +645,7 @@ function eyes(L, p) {
       // Tiredness: a heavy fold over the lid and a bag under the eye.
       out.push({ feature: "eyes", role: "ink_soft", kind: "stroke", points: quad([ex - rx * 0.9, ey - ry - 2], [ex, ey - ry - 4.5], [ex + rx * 0.9, ey - ry - 2]), closed: false, width: 0.8, alpha: Math.min(1, p.fatigue * 1.3) });
       out.push({ feature: "eyes", role: "bag", kind: "stroke", points: quad([ex - rx * 0.8, ey + ry + 2.5], [ex, ey + ry + 5 + 2 * p.fatigue], [ex + rx * 0.8, ey + ry + 2.5]), closed: false, width: 1, alpha: Math.min(1, p.fatigue * 1.2) });
-    } else if (!L.child) {
+    } else if (!L.child && !isDark(p.glasses)) {
       // The crease of the upper lid.
       out.push({ feature: "eyes", role: "ink_soft", kind: "stroke", points: quad([ex - rx * 0.75, ey - ry * 0.5 - 1.6], [ex + side * 0.6, ey - 2 * ry - 3], [ex + rx * 0.9, ey - ry * 0.5 - 1.4]), closed: false, width: 0.6, alpha: 0.55 });
     }
@@ -834,27 +840,32 @@ function beard(L, p, look) {
 
 // ---- Glasses and spots ----------------------------------------------------
 
+/**
+ * Glasses are a thing of their own: they sit straight and keep their size
+ * whatever the eyes behind them do. Only the width of the face moves the lenses.
+ */
 function glasses(L, p) {
   if (!p.glasses) return [];
-  const { cx } = L;
-  const [l, r] = [L.eyeAt[-1], L.eyeAt[1]];
+  const { cx, eyeY: y, eyeDx } = L;
   const kind = p.glasses;
   const out = [];
-  const lens = kind === "dark" || kind === "visor" ? "glass_dark" : "glass_light";
+  const lens = isDark(kind) ? "glass_dark" : "glass_light";
+  // Half the width of a lens: room for the largest eye.
+  const w = L.child ? 11.9 : 10.2;
   if (kind === "visor") {
-    const pts = [[l.x - l.rx - 5, l.y - 6 * l.k], [r.x + r.rx + 5, r.y - 6 * r.k], [r.x + r.rx + 3, r.y + 6 * r.k], [l.x - l.rx - 3, l.y + 6 * l.k]];
+    const [upper, lower] = [eyeDx + w + 1.6, eyeDx + w - 0.4];
+    const pts = [[cx - upper, y - LENS_TOP], [cx + upper, y - LENS_TOP], [cx + lower, y + 6], [cx - lower, y + 6]];
     return [{ feature: "glasses", role: lens, kind: "both", points: pts, closed: true, width: 1.6 }];
   }
-  for (const { x: ex, y: ey, rx, k } of [l, r]) {
-    const w = rx + 3.4;
+  for (const x of [cx - eyeDx, cx + eyeDx]) {
     let pts;
-    if (kind === "round") pts = ellipse(ex, ey, w, w, 24).slice(0, -1);
-    else if (kind === "half") pts = [[ex - w, ey - k], [ex + w, ey - k], [ex + w - 1, ey + 5.5 * k], [ex - w + 1, ey + 5.5 * k]];
-    else pts = [[ex - w, ey - 6 * k], [ex + w, ey - 6 * k], [ex + w - 1, ey + 5.5 * k], [ex - w + 1, ey + 5.5 * k]];
+    if (kind === "round") pts = ellipse(x, y, w, w, 24).slice(0, -1);
+    else if (kind === "half") pts = [[x - w, y - 1], [x + w, y - 1], [x + w - 1, y + 5.5], [x - w + 1, y + 5.5]];
+    else pts = [[x - w, y - LENS_TOP], [x + w, y - LENS_TOP], [x + w - 1, y + 5.5], [x - w + 1, y + 5.5]];
     out.push({ feature: "glasses", role: lens, kind: "both", points: pts, closed: true, width: 1.5 });
   }
-  const t = (e) => e.y - (kind === "half" ? 1 : 3) * e.k;
-  out.push({ feature: "glasses", role: "frame", kind: "stroke", points: [[l.x + l.rx + 3.4, t(l)], [cx, (t(l) + t(r)) / 2 - 1.5], [r.x - r.rx - 3.4, t(r)]], closed: false, width: 1.5 });
+  const t = kind === "half" ? y - 1 : y - 3;
+  out.push({ feature: "glasses", role: "frame", kind: "stroke", points: [[cx - eyeDx + w, t], [cx, t - 1.5], [cx + eyeDx - w, t]], closed: false, width: 1.5 });
   return out;
 }
 
