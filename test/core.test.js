@@ -516,3 +516,50 @@ test("every style shows unequal eyes", () => {
     }
   }
 });
+
+// ---- Glasses on a coarse grid ------------------------------------------------
+
+/** The cells of a Pixel face: at(row, col) is a colour or null. */
+const cellsOf = (variant, params, look) => {
+  const cols = { mono: 24, handheld: 30, arcade: 36 }[variant];
+  const cell = 120 / cols;
+  const grid = [];
+  for (const [, x, y, w, fill] of renderer("pixel", variant).render(normalize(params), look).body.matchAll(/data-feature="face" x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="[\d.]+" fill="([^"]+)"/g)) {
+    for (let i = 0; i < Math.round(w / cell); i++) (grid[Math.round(y / cell)] ??= [])[Math.round(x / cell) + i] = fill;
+  }
+  return { cols, grid };
+};
+const PEOPLE = [MAN, { ...MAN, gender: "female" }, { ...MAN, age: "child" }, CHILD];
+
+test("Pixel: two lenses stay two, only a visor is one band", () => {
+  const dark = { mono: "#1b1b1b", handheld: "#1f2b1a", arcade: "#2d1b2e" };
+  for (const variant of Object.keys(dark)) {
+    for (const look of PEOPLE) {
+      for (const face_width of [0, 0.5, 1]) {
+        // Rows of ink all the way between the middles of the lenses.
+        const bands = (glasses) => {
+          const { cols, grid } = cellsOf(variant, { glasses, face_width }, look);
+          const half = Math.round(cols / 12);
+          return grid.slice(0, Math.floor(grid.length * 0.62)).map((row) => Array.from({ length: 2 * half }, (_, i) => row[cols / 2 - half + i]).every((c) => c === dark[variant]));
+        };
+        // Below its bridge a pair has a gap where a visor has none.
+        const count = (glasses) => bands(glasses).filter(Boolean).length;
+        assert.ok(count("dark") < count("visor"), `${variant} ${JSON.stringify(look)} at ${face_width}`);
+      }
+    }
+  }
+});
+
+test("Pixel mono: all kinds of glasses differ, clear of the hair above", () => {
+  for (const look of PEOPLE) {
+    for (const face_width of [0, 0.5, 1]) {
+      const grids = [null, ...GLASSES].map((glasses) => cellsOf("mono", { glasses, face_width }, look).grid);
+      assert.equal(new Set(grids.map((g) => JSON.stringify(g))).size, 6);
+      const top = look.age === "child" ? 14 : 12;
+      const [light, black] = [grids[1 + GLASSES.indexOf("light")], grids[1 + GLASSES.indexOf("dark")]];
+      const row = (g, r) => g[r].slice(7, 17).map((c) => (c === "#1b1b1b" ? "#" : ".")).join("");
+      assert.deepEqual([-1, 0, 1, 2].map((r) => row(light, top + r)), ["..........", "####..####", "#..####..#", "####..####"]);
+      assert.deepEqual([-1, 0, 1, 2].map((r) => row(black, top + r)), ["..........", "####..####", "##########", "####..####"]);
+    }
+  }
+});

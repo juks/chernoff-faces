@@ -855,14 +855,15 @@ function glasses(L, p) {
   if (kind === "visor") {
     const [upper, lower] = [eyeDx + w + 1.6, eyeDx + w - 0.4];
     const pts = [[cx - upper, y - LENS_TOP], [cx + upper, y - LENS_TOP], [cx + lower, y + 6], [cx - lower, y + 6]];
-    return [{ feature: "glasses", role: lens, kind: "both", points: pts, closed: true, width: 1.6 }];
+    return [{ feature: "glasses", role: lens, kind: "both", points: pts, closed: true, width: 1.6, at: [cx, y] }];
   }
   for (const x of [cx - eyeDx, cx + eyeDx]) {
     let pts;
     if (kind === "round") pts = ellipse(x, y, w, w, 24).slice(0, -1);
     else if (kind === "half") pts = [[x - w, y - 1], [x + w, y - 1], [x + w - 1, y + 5.5], [x - w + 1, y + 5.5]];
     else pts = [[x - w, y - LENS_TOP], [x + w, y - LENS_TOP], [x + w - 1, y + 5.5], [x - w + 1, y + 5.5]];
-    out.push({ feature: "glasses", role: lens, kind: "both", points: pts, closed: true, width: 1.5 });
+    // `at`: a coarse style draws its own glasses there.
+    out.push({ feature: "glasses", role: lens, kind: "both", points: pts, closed: true, width: 1.5, at: [x, y] });
   }
   const t = kind === "half" ? y - 1 : y - 3;
   out.push({ feature: "glasses", role: "frame", kind: "stroke", points: [[cx - eyeDx + w, t], [cx, t - 1.5], [cx + eyeDx - w, t]], closed: false, width: 1.5 });
