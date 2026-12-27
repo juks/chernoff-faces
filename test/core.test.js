@@ -560,6 +560,9 @@ test("Pixel mono: all kinds of glasses differ, clear of the hair above", () => {
       const row = (g, r) => g[r].slice(7, 17).map((c) => (c === "#1b1b1b" ? "#" : ".")).join("");
       assert.deepEqual([-1, 0, 1, 2].map((r) => row(light, top + r)), ["..........", "####..####", "#..####..#", "####..####"]);
       assert.deepEqual([-1, 0, 1, 2].map((r) => row(black, top + r)), ["..........", "####..####", "##########", "####..####"]);
+      // A half is flat above and round below, at the eyes: lower it is a moustache.
+      const half = grids[1 + GLASSES.indexOf("half")];
+      assert.deepEqual([-1, 0, 1, 2].map((r) => row(half, top + r)), ["..........", "##########", "#..#..#..#", ".##....##."]);
     }
   }
 });

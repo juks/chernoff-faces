@@ -117,20 +117,19 @@ function toCells(list, cell, dither) {
 
 // Glasses for one bit of colour, cell by cell: a frame drawn from the geometry
 // would be a black band there, one with the hair and the brows. The left lens
-// (the right one mirrors it), the row of the bridge and the arms, and how many
-// rows below the usual place the glasses sit. "#" is ink, "." is clear glass.
+// (the right one mirrors it), the row of the bridge and the arms. "#" is ink, "." is clear glass.
 const CELL_GLASSES = {
   light: { lens: ["####", "#..#", "####"], bridge: 1 },
   dark: { lens: ["####", "####", "####"], bridge: 1 },
   round: { lens: [" ## ", "#..#", "#..#", " ## "], bridge: 1 },
   visor: { lens: ["#####", "#####", " ####"], bridge: 1 },
-  half: { lens: ["#..#", "####"], bridge: 0, down: 2 },
+  half: { lens: ["####", "#..#", " ## "], bridge: 0 },
 };
 
 /** Draws the glasses over a finished grid; `brows` is a grid of the brows alone. */
 function stampGlasses({ grid, cell, cols }, kind, y, brows, { ink, paper }) {
-  const { lens, bridge, down = 0 } = CELL_GLASSES[kind];
-  const top = Math.round(y / cell - 1) + down;
+  const { lens, bridge } = CELL_GLASSES[kind];
+  const top = Math.round(y / cell - 1);
   const middle = cols / 2;
   const width = lens[0].length;
   // Two cells of bridge between the lenses; a visor has none.

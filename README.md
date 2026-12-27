@@ -448,8 +448,7 @@ below dark glasses too. The seed of the look decides which eye is hit first.
 
 - `glasses`: `null`, or one of `light`, `dark`, `round`, `visor`, `half`.
   `visor` is one solid band, the others are two lenses. In the coarse Pixel
-  variants, `mono` and `handheld`, the lenses hide the eyes; only `half` in
-  `mono` sits below them.
+  variants, `mono` and `handheld`, the lenses hide the eyes.
 - `acne`: a count of spots, from 0 to 12.
 
 The look (`gender`, `age`, `seed`) does not depend on the metrics. The seed
