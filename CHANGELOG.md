@@ -22,6 +22,8 @@
   The brow and the bruise go with their eye.
 - Glasses sit straight and keep their size whatever the eyes behind them do,
   and a wide eye does not stick out above a dark lens.
+- Glasses in Pixel: `mono` draws them cell by cell, apart from hair and brows;
+  in the other variants the two lenses never run into one band.
 - Hair and beards drawn hair by hair; `hair_messy`: tufts on men and boys,
   uncombed fluffy hair on women and girls; the hair edge is faint.
 - Styles: Line, Color, Sketch, Pixel and Sprite, three variants each.
